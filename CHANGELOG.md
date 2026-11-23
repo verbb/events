@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+- Removed install tracking from the welcome page.
+
 ## 1.4.28 - 2025-01-28
 
 ### Fixed
