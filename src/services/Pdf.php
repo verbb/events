@@ -18,6 +18,7 @@ use Dompdf\Dompdf;
 use Dompdf\Options;
 
 use yii\base\Component;
+use yii\base\ErrorException;
 use yii\base\Exception;
 
 class Pdf extends Component
@@ -25,8 +26,8 @@ class Pdf extends Component
     // Constants
     // =========================================================================
 
-    const EVENT_BEFORE_RENDER_PDF = 'beforeRenderPdf';
-    const EVENT_AFTER_RENDER_PDF = 'afterRenderPdf';
+    public const EVENT_BEFORE_RENDER_PDF = 'beforeRenderPdf';
+    public const EVENT_AFTER_RENDER_PDF = 'afterRenderPdf';
 
     // Public Methods
     // =========================================================================
@@ -42,7 +43,10 @@ class Pdf extends Component
 
     public function getPdfUrlForTicket($ticket, $option = null)
     {
+        $order = $ticket ? $ticket->getOrder() : null;
+
         return UrlHelper::actionUrl('events/downloads/pdf', array_filter([
+            'number' => $order->number ?? null,
             'ticketId' => $ticket->id ?? null,
             'option' => $option ?? null,
         ]));
