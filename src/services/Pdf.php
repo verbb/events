@@ -49,8 +49,10 @@ class Pdf extends Component
     public function getPdfUrlForTicket($ticket, $option = null): string
     {
         $currentSite = Craft::$app->getSites()->getCurrentSite();
-        
+        $order = $ticket ? $ticket->getOrder() : null;
+
         return UrlHelper::actionUrl('events/downloads/pdf', array_filter([
+            'number' => $order->number ?? null,
             'ticketId' => $ticket->id ?? null,
             'option' => $option ?? null,
             'site' => $currentSite->handle,

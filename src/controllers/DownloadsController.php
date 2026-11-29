@@ -10,9 +10,11 @@ use Craft;
 use craft\web\Controller;
 use craft\web\Response;
 
+use craft\commerce\elements\Order;
 use craft\commerce\Plugin as Commerce;
 
-use yii\web\HttpException;
+use yii\web\BadRequestHttpException;
+use yii\web\NotFoundHttpException;
 
 class DownloadsController extends Controller
 {
@@ -27,21 +29,17 @@ class DownloadsController extends Controller
 
     public function actionPdf(): Response|string
     {
-        $attributes = [];
-        $ticket = [];
         $request = Craft::$app->getRequest();
 
         /* @var Settings $settings */
         $settings = Events::$plugin->getSettings();
 
-        $tickets = [];
-        $order = [];
         $lineItem = null;
 
         $number = $request->getRequiredParam('number');
         $option = $request->getParam('option', '');
-        $lineItemId = $request->getParam('lineItemId', '');
-        $ticketId = $request->getParam('ticketId', '');
+        $lineItemId = $this->_positiveIntegerParam('lineItemId');
+        $ticketId = $this->_positiveIntegerParam('ticketId');
 
         $format = $request->getParam('format');
         $attach = $request->getParam('attach');
@@ -55,29 +53,35 @@ class DownloadsController extends Controller
             }
         }
 
-        if ($number) {
-            $order = Commerce::getInstance()->getOrders()->getOrderByNumber($number);
+        if (!is_string($number) || trim($number) === '') {
+            throw new BadRequestHttpException('Invalid order number.');
+        }
 
-            if (!$order) {
-                throw new HttpException('No Order Found');
+        // The order number is what authorizes the download, and tickets only exist on completed orders
+        $order = Order::find()
+            ->number(trim($number))
+            ->isCompleted(true)
+            ->one();
+
+        if (!$order) {
+            throw new NotFoundHttpException('No order found.');
+        }
+
+        if ($lineItemId !== null) {
+            $lineItem = Commerce::getInstance()->getLineItems()->getLineItemById($lineItemId);
+
+            if (!$lineItem || (int)$lineItem->orderId !== (int)$order->id) {
+                throw new NotFoundHttpException('No line item found.');
             }
         }
 
-        if ($lineItemId) {
-            $lineItem = Commerce::getInstance()->getLineItems()->getLineItemById($lineItemId);
+        // Always keep tickets within the order, so a ticket ID can only narrow the order's own tickets
+        $purchasedTickets = PurchasedTicket::find()
+            ->orderId($order->id);
 
-            $attributes['lineItemId'] = $lineItem->id;
-        }
-
-        $purchasedTickets = PurchasedTicket::find();
-
-        if ($ticketId) {
+        if ($ticketId !== null) {
             $purchasedTickets->id($ticketId);
-        } else {
-            $purchasedTickets->orderId($order->id);
         }
-
-        $purchasedTickets->all();
 
         // Switch to use the correct site/language
         $originalLanguage = Craft::$app->language;
@@ -94,11 +98,7 @@ class DownloadsController extends Controller
         $fileName = $this->getView()->renderObjectTemplate($filenameFormat, $order);
 
         if (!$fileName) {
-            if ($order) {
-                $fileName = 'Ticket-' . $order->number;
-            } else if ($purchasedTickets) {
-                $fileName = 'Ticket-' . $ticket[0]->ticketSku;
-            }
+            $fileName = 'Ticket-' . $order->number;
         }
 
         $options = [
@@ -114,5 +114,34 @@ class DownloadsController extends Controller
         }
 
         return Craft::$app->getResponse()->sendContentAsFile($pdf, $fileName . '.pdf', $options);
+    }
+
+
+    // Private Methods
+    // =========================================================================
+
+    private function _positiveIntegerParam(string $name): ?int
+    {
+        $value = Craft::$app->getRequest()->getParam($name);
+
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (!is_int($value) && !is_string($value)) {
+            throw new BadRequestHttpException("Invalid $name.");
+        }
+
+        $value = filter_var($value, FILTER_VALIDATE_INT, [
+            'options' => [
+                'min_range' => 1,
+            ],
+        ]);
+
+        if ($value === false) {
+            throw new BadRequestHttpException("Invalid $name.");
+        }
+
+        return $value;
     }
 }

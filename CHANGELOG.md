@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Fixed ticket download parameters being able to select purchased tickets and line items from a different order. Ticket downloads now require the number of a completed order.
+
 ## 2.0.16 - 2026-11-24
 
 ### Removed
