@@ -18,7 +18,6 @@ use Dompdf\Dompdf;
 use Dompdf\Options;
 
 use yii\base\Component;
-use yii\base\ErrorException;
 use yii\base\Exception;
 
 class Pdf extends Component
@@ -26,8 +25,8 @@ class Pdf extends Component
     // Constants
     // =========================================================================
 
-    public const EVENT_BEFORE_RENDER_PDF = 'beforeRenderPdf';
-    public const EVENT_AFTER_RENDER_PDF = 'afterRenderPdf';
+    const EVENT_BEFORE_RENDER_PDF = 'beforeRenderPdf';
+    const EVENT_AFTER_RENDER_PDF = 'afterRenderPdf';
 
     // Public Methods
     // =========================================================================

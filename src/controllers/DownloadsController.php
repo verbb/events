@@ -60,7 +60,6 @@ class DownloadsController extends Controller
         } else {
             $purchasedTickets->orderId($order->id);
         }
-
         $purchasedTickets->all();
 
         $pdf = Events::getInstance()->getPdf()->renderPdf($purchasedTickets, $order, $lineItem, $option);
@@ -71,7 +70,7 @@ class DownloadsController extends Controller
         if (!$fileName) {
             if ($order) {
                 $fileName = 'Ticket-' . $order->number;
-            } elseif ($purchasedTickets) {
+            } else if ($purchasedTickets) {
                 $fileName = 'Ticket-' . $ticket[0]->ticketSku;
             }
         }
