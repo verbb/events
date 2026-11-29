@@ -16,6 +16,19 @@ class PurchasedTicketsController extends Controller
     // Public Methods
     // =========================================================================
 
+    public function beforeAction($action): bool
+    {
+        if (!parent::beforeAction($action)) {
+            return false;
+        }
+
+        // These actions manage every customer's tickets, and plugin actions are reachable from front-end
+        // action URLs too. The CP request check is left out so staff tools on the front end keep working.
+        $this->requirePermission('events-managePurchasedTickets');
+
+        return true;
+    }
+
     public function actionIndex(): Response
     {
         return $this->renderTemplate('events/purchased-tickets');
