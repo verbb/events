@@ -36,15 +36,16 @@ class TicketController extends Controller
             ]);
         }
 
-        if (!$sku) {
+        if (!$sku || !is_string($sku)) {
             return $this->_handleResponse([
                 'success' => false,
                 'message' => Craft::t('events', 'Missing required ticket SKU.'),
             ]);
         }
 
+        // Match the SKU exactly, so query syntax like wildcards can't stand in for a real ticket SKU
         $purchasedTicket = PurchasedTicket::find()
-            ->ticketSku($sku)
+            ->andWhere(['events_purchasedtickets.ticketSku' => $sku])
             ->one();
 
         if (!$purchasedTicket) {
