@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- Fixed a high-severity ticket check-in authorization vulnerability.
 - Fixed ticket download parameters being able to select purchased tickets and line items from a different order. Ticket downloads now require the number of a completed order.
 
 ### Removed

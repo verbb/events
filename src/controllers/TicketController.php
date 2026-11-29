@@ -23,7 +23,7 @@ class TicketController extends Controller
     {
         $settings = Events::$plugin->getSettings();
 
-		$sku = Craft::$app->getRequest()->getParam('sku');
+        $sku = Craft::$app->getRequest()->getParam('sku');
 
         if ($settings->checkinLogin && !Craft::$app->getUser()->checkPermission('events-checkInTickets')) {
             return $this->_handleResponse([
@@ -31,38 +31,39 @@ class TicketController extends Controller
                 'message' => Craft::t('events', 'You do not have permission to check in tickets.'),
             ]);
         }
-		
-		if (!$sku) {
-			return $this->_handleResponse([
-				'success' => false,
-				'message' => Craft::t('events', 'Missing required ticket SKU.'),
-			]);
-		}
 
-		$purchasedTicket = PurchasedTicket::find()
-			->ticketSku($sku)
-			->one();
+        if (!$sku || !is_string($sku)) {
+            return $this->_handleResponse([
+                'success' => false,
+                'message' => Craft::t('events', 'Missing required ticket SKU.'),
+            ]);
+        }
 
-		if (!$purchasedTicket) {
-			return $this->_handleResponse([
-				'success' => false,
-				'message' => Craft::t('events', 'Could not find ticket SKU.'),
-			]);
-		}
+        // Match the SKU exactly, so query syntax like wildcards can't stand in for a real ticket SKU
+        $purchasedTicket = PurchasedTicket::find()
+            ->andWhere(['events_purchasedtickets.ticketSku' => $sku])
+            ->one();
 
-		if ($purchasedTicket->checkedIn) {
-			return $this->_handleResponse([
-				'success' => false,
-				'message' => Craft::t('events', 'Ticket already checked in.'),
-			]);
-		}
+        if (!$purchasedTicket) {
+            return $this->_handleResponse([
+                'success' => false,
+                'message' => Craft::t('events', 'Could not find ticket SKU.'),
+            ]);
+        }
 
-		Events::$plugin->getPurchasedTickets()->checkInPurchasedTicket($purchasedTicket);
+        if ($purchasedTicket->checkedIn) {
+            return $this->_handleResponse([
+                'success' => false,
+                'message' => Craft::t('events', 'Ticket already checked in.'),
+            ]);
+        }
 
-		return $this->_handleResponse([
-			'success' => true,
-			'purchasedTicket' => $purchasedTicket,
-		]);
+        Events::$plugin->getPurchasedTickets()->checkInPurchasedTicket($purchasedTicket);
+
+        return $this->_handleResponse([
+            'success' => true,
+            'purchasedTicket' => $purchasedTicket,
+        ]);
     }
 
     // Private Methods
@@ -74,18 +75,18 @@ class TicketController extends Controller
 
         if (Craft::$app->getRequest()->getAcceptsJson()) {
             return $this->asJson($variables);
-		}
-		
-		$user = Craft::$app->getUser();
-		
-        if (Craft::$app->getRequest()->getIsCpRequest() && $user->checkPermission('accessCp') && $user->checkPermission('accessCpWhenSystemIsOff') && $user->checkPermission('events-managePurchasedTickets')) {
-			if ($variables['success']) {
-				Craft::$app->getSession()->setNotice(Craft::t('events', 'Ticket checked in.'));
-			} else {
-				Craft::$app->getSession()->setError(Craft::t('events', $variables['message']));	
-			}
+        }
 
-			return $this->redirect('events/purchased-tickets');
+        $user = Craft::$app->getUser();
+
+        if (Craft::$app->getRequest()->getIsCpRequest() && $user->checkPermission('accessCp') && $user->checkPermission('accessCpWhenSystemIsOff') && $user->checkPermission('events-managePurchasedTickets')) {
+            if ($variables['success']) {
+                Craft::$app->getSession()->setNotice(Craft::t('events', 'Ticket checked in.'));
+            } else {
+                Craft::$app->getSession()->setError(Craft::t('events', $variables['message']));
+            }
+
+            return $this->redirect('events/purchased-tickets');
         }
 
         $oldMode = Craft::$app->getView()->getTemplateMode();
