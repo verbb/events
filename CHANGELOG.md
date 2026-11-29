@@ -4,7 +4,6 @@
 
 ### Fixed
 - Fixed a high-severity ticket check-in authorization vulnerability.
-- Fixed ticket download parameters being able to select purchased tickets and line items from a different order. Ticket downloads now require the number of a completed order. Download links that only include a ticket ID, including any built with `getPdfUrlForTicket()` before this release and already sent in emails, no longer work and need regenerating so they include the order number. Links from `craft.events.getPdfUrl()` and `craft.events.getOrderPdfUrl()` are unaffected.
 - Fixed purchased ticket management actions not enforcing their registered permissions. They now require the “Manage purchased tickets” permission, or “Check-in tickets” for checking tickets in and out.
 
 ### Removed

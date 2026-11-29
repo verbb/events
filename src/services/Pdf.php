@@ -43,10 +43,7 @@ class Pdf extends Component
 
     public function getPdfUrlForTicket($ticket, $option = null)
     {
-        $order = $ticket ? $ticket->getOrder() : null;
-
         return UrlHelper::actionUrl('events/downloads/pdf', array_filter([
-            'number' => $order->number ?? null,
             'ticketId' => $ticket->id ?? null,
             'option' => $option ?? null,
         ]));
