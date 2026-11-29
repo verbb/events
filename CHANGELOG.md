@@ -6,7 +6,7 @@
 - Fixed a high-severity SQL injection vulnerability.
 - Fixed a high-severity ticket check-in authorization vulnerability.
 - Fixed ticket download parameters being able to select purchased tickets and line items from a different order. Ticket downloads now require the number of a completed order.
-- Fixed purchased ticket management actions not enforcing their registered permissions. They now require the “Manage purchased tickets” permission.
+- Fixed purchased ticket management actions not enforcing their registered permissions. They now require the “Manage purchased tickets” permission, or “Check-in tickets” for checking tickets in and out.
 
 ## 2.0.16 - 2026-11-24
 

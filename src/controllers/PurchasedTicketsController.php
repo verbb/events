@@ -24,6 +24,11 @@ class PurchasedTicketsController extends Controller
 
         // These actions manage every customer's tickets, and plugin actions are reachable from front-end
         // action URLs too. The CP request check is left out so staff tools on the front end keep working.
+        // Door staff with only the check-in permission can still check tickets in and out.
+        if (in_array($action->id, ['checkin', 'uncheckin'], true) && Craft::$app->getUser()->checkPermission('events-checkInTickets')) {
+            return true;
+        }
+
         $this->requirePermission('events-managePurchasedTickets');
 
         return true;
