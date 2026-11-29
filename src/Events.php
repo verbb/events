@@ -6,6 +6,7 @@ use verbb\events\elements\Event as EventElement;
 use verbb\events\elements\PurchasedTicket;
 use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
+use verbb\events\helpers\EventQuery as EventQueryHelper;
 use verbb\events\helpers\ProjectConfigData;
 use verbb\events\fields\Events as EventsField;
 use verbb\events\fieldlayoutelements\EventTitleField;
@@ -80,6 +81,8 @@ class Events extends Plugin
 
         self::$plugin = $this;
 
+        EventQueryHelper::registerRequestHandlers();
+
         $this->_registerComponents();
         $this->_registerLogTarget();
         $this->_registerFieldTypes();
@@ -98,7 +101,7 @@ class Events extends Plugin
         if (Craft::$app->getRequest()->getIsConsoleRequest()) {
             $this->_registerResaveCommand();
         }
-        
+
         if (Craft::$app->getEdition() === Craft::Pro) {
             $this->_registerPermissions();
         }
@@ -323,7 +326,7 @@ class Events extends Plugin
             $event->actions['events-events'] = [
                 'action' => function(): int {
                     $controller = Craft::$app->controller;
-                    
+
                     return $controller->resaveElements(EventElement::class);
                 },
                 'options' => [],
