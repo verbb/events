@@ -36,6 +36,11 @@ class TicketController extends Controller
             ]);
         }
 
+        // Scanners and pasted values can carry stray whitespace, which the old query-param lookup also trimmed
+        if (is_string($sku)) {
+            $sku = trim($sku);
+        }
+
         if (!$sku || !is_string($sku)) {
             return $this->_handleResponse([
                 'success' => false,
