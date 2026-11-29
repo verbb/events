@@ -32,6 +32,11 @@ class TicketController extends Controller
             ]);
         }
 
+        // Allow for stray whitespace from typed or scanned SKUs
+        if (is_string($sku)) {
+            $sku = trim($sku);
+        }
+
         if (!$sku || !is_string($sku)) {
             return $this->_handleResponse([
                 'success' => false,
