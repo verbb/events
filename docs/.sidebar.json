@@ -26,6 +26,13 @@
         ]
     },
     {
+        "title": "Integrations",
+        "collapsable": false,
+        "children": [
+            "integrations/mcp"
+        ]
+    },
+    {
         "title": "Template Guides",
         "collapsable": false,
         "children": [

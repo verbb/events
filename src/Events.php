@@ -25,6 +25,7 @@ use verbb\events\helpers\TicketCapacity;
 use verbb\events\helpers\EventQuery as EventQueryHelper;
 use verbb\events\fields\Events as EventsField;
 use verbb\events\fieldlayoutelements as LayoutFields;
+use verbb\events\integrations\mcp\McpSupport;
 use verbb\events\integrations\feedme\Event as FeedMeEvent;
 use verbb\events\integrations\seomatic\Event as SeomaticEvent;
 use verbb\events\integrations\seomatic\EventLegacy as SeomaticLegacyEvent;
@@ -126,6 +127,8 @@ class Events extends Plugin
         $this->_registerFieldLayoutElements();
         $this->_registerGraphQl();
         $this->_registerGarbageCollection();
+
+        McpSupport::register();
 
         if (Craft::$app->getRequest()->getIsCpRequest()) {
             ElementIndexPermissions::registerRequestHandlers();
