@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.3.1 - 2026-11-30
+
+### Changed
+- Mark 3.1.13 as a critical release in the changelog.
+
 ## 3.3.0 - 2026-11-29
 
 ### Added
