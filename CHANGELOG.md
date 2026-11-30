@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.29 - 2026-11-30
 
 ### Fixed
 - Fixed a high-severity ticket check-in authorization vulnerability.
