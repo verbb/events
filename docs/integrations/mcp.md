@@ -30,8 +30,6 @@ Start with `events_event_types_list`. It lists the event types whose events you 
 | `elements_delete` | Deletes an event or session. |
 | `elements_restore` | Restores a deleted event or session. |
 
-On Craft 5.12.0, Craft’s own tools use dots in their names, such as `elements.list`.
-
 For example, if you have a `workshops` event type, these arguments to `elements_create` add a workshop with room for 30 people:
 
 ```json
