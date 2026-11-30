@@ -8,8 +8,8 @@
 ### Fixed
 - Fixed a critical-severity information disclosure vulnerability.
 - Fixed a high-severity SQL injection vulnerability.
-- Fixed a high-severity ticket check-in authorization vulnerability.
-- Fixed purchased ticket management actions not enforcing their registered permissions. They now require the “Manage purchased tickets” permission, or “Check-in tickets” for checking tickets in and out.
+- Fixed a high-severity ticket check-in authorization vulnerability. ([GHSA-v9q8-ccpc-5cqp](https://github.com/verbb/events/security/advisories/GHSA-v9q8-ccpc-5cqp))
+- Fixed purchased ticket management actions not enforcing their registered permissions. They now require the “Manage purchased tickets” permission, or “Check-in tickets” for checking tickets in and out. ([GHSA-8xf8-hjjp-xx95](https://github.com/verbb/events/security/advisories/GHSA-8xf8-hjjp-xx95))
 
 ## 2.0.16 - 2026-11-24
 
