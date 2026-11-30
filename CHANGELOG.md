@@ -114,7 +114,7 @@
 - Fixed a low-severity authorization vulnerability affecting session creation.
 - Fixed a low-severity authorization vulnerability affecting ticket type creation.
 
-## 3.1.13 - 2026-09-30
+## 3.1.13 - 2026-09-30 [CRITICAL]
 
 ### Changed
 - Route plugin settings through the plugin’s authorized settings controller.
@@ -122,7 +122,7 @@
 ### Fixed
 - Fixed information disclosure vulnerabilities affecting purchased ticket access.
 - Fixed a high-severity ticket check-in authorization vulnerability.
-- Fixed ticket download parameters being able to select purchased tickets and line items from a different order.
+- Fixed a critical-severity information disclosure vulnerability.
 - Fixed purchased ticket management actions not enforcing their registered permissions.
 - Fixed session recurrence requests accepting properties outside each model’s validated attributes.
 
