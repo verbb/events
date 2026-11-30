@@ -126,9 +126,9 @@
 
 ### Fixed
 - Fixed information disclosure vulnerabilities affecting purchased ticket access.
-- Fixed a high-severity ticket check-in authorization vulnerability.
+- Fixed a high-severity ticket check-in authorization vulnerability. ([GHSA-v9q8-ccpc-5cqp](https://github.com/verbb/events/security/advisories/GHSA-v9q8-ccpc-5cqp))
 - Fixed a critical-severity information disclosure vulnerability.
-- Fixed purchased ticket management actions not enforcing their registered permissions.
+- Fixed purchased ticket management actions not enforcing their registered permissions. ([GHSA-8xf8-hjjp-xx95](https://github.com/verbb/events/security/advisories/GHSA-8xf8-hjjp-xx95))
 - Fixed session recurrence requests accepting properties outside each model’s validated attributes.
 
 ## 3.1.12 - 2026-09-23
