@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.17 - 2026-11-30
 
 ### Changed
 - Ticket downloads now require the number of a completed order.
