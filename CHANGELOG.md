@@ -7,6 +7,8 @@
 
 ### Fixed
 - Fixed a low-severity information disclosure vulnerability.
+- Fixed restoring a deleted event leaving its sessions and ticket types in the trash.
+- Fixed an error when loading ticket types while Craft Commerce is disabled, which prevented deleting events that had ticket types.
 
 ## 3.3.1 - 2026-11-30
 

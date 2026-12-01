@@ -996,6 +996,14 @@ class Session extends Element implements NestedElementInterface
         return true;
     }
 
+    public function afterRestore(): void
+    {
+        $this->deletedWithEvent = false;
+        Db::update('{{%events_sessions}}', ['deletedWithEvent' => false], ['id' => $this->id]);
+
+        parent::afterRestore();
+    }
+
 
     // Private Methods
     // =========================================================================

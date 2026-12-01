@@ -346,9 +346,10 @@ class TicketType extends Element implements NestedElementInterface
     {
         $behaviors = parent::behaviors();
 
+        // Commerce can be disabled, and ticket types still need to load so their events can be deleted and restored
         $behaviors['currencyAttributes'] = [
             'class' => CurrencyAttributeBehavior::class,
-            'defaultCurrency' => Commerce::getInstance()->getPaymentCurrencies()->getPrimaryPaymentCurrencyIso(),
+            'defaultCurrency' => Commerce::getInstance()?->getPaymentCurrencies()->getPrimaryPaymentCurrencyIso(),
             'currencyAttributes' => $this->currencyAttributes(),
         ];
 
@@ -381,6 +382,7 @@ class TicketType extends Element implements NestedElementInterface
         if (is_array($price)) {
             if (isset($price['value']) && $price['value'] === '') {
                 $this->_price = null;
+
                 return;
             }
 
@@ -797,6 +799,14 @@ class TicketType extends Element implements NestedElementInterface
         Db::update('{{%events_tickets}}', ['deletedWithType' => true], ['typeId' => $this->id]);
 
         return true;
+    }
+
+    public function afterRestore(): void
+    {
+        $this->deletedWithEvent = false;
+        Db::update('{{%events_ticket_types}}', ['deletedWithEvent' => false], ['id' => $this->id]);
+
+        parent::afterRestore();
     }
 
 

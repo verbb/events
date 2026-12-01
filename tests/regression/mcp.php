@@ -311,6 +311,7 @@ try {
     $check($elementTools->delete('events', $removable->id)['deleted'] === true, 'Events can be deleted through MCP.');
     $check(!Session::find()->id($removableSession['id'])->exists() && !TicketType::find()->id($removableType->id)->exists(), 'Deleting an event deletes its sessions and ticket types.');
     $check($elementTools->restore('events', $removable->id)['restored'] === true && Event::find()->id($removable->id)->exists(), 'Events can be restored through MCP.');
+    $check(Session::find()->id($removableSession['id'])->status(null)->exists() && TicketType::find()->id($removableType->id)->status(null)->exists(), 'Restoring an event through MCP restores its sessions and ticket types.');
     $inMcpRequest(false);
 
     // Permissions follow Events’ own, by event type and site

@@ -1266,10 +1266,27 @@ class Event extends Element
         $this->getSessionManager()->deleteNestedElements($this, $this->hardDelete);
         $this->getTicketTypeManager()->deleteNestedElements($this, $this->hardDelete);
 
-        Db::update('{{%events_sessions}}', ['deletedWithEvent' => true], ['primaryOwnerId' => $this->id]);
-        Db::update('{{%events_ticket_types}}', ['deletedWithEvent' => true], ['primaryOwnerId' => $this->id]);
+        // Craft flags the children it just trashed with `deletedWithOwner`. Mirror that, so children trashed on their
+        // own beforehand aren't marked as deleted with the event.
+        $deletedWithOwner = (new Query())
+            ->select(['id'])
+            ->from(Table::ELEMENTS)
+            ->where(['deletedWithOwner' => true]);
+
+        Db::update('{{%events_sessions}}', ['deletedWithEvent' => true], ['primaryOwnerId' => $this->id, 'id' => $deletedWithOwner]);
+        Db::update('{{%events_ticket_types}}', ['deletedWithEvent' => true], ['primaryOwnerId' => $this->id, 'id' => $deletedWithOwner]);
 
         return true;
+    }
+
+    public function afterRestore(): void
+    {
+        // Bring back only the sessions and ticket types Craft trashed with the event (`deletedWithOwner`), leaving any
+        // trashed on their own beforehand in the trash.
+        $this->getSessionManager()->restoreNestedElements($this);
+        $this->getTicketTypeManager()->restoreNestedElements($this);
+
+        parent::afterRestore();
     }
 
 
