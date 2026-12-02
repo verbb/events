@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.4.0 - 2026-12-02
 
 ### Added
 - Added support for Craft’s MCP server (Craft 5.12+). AI clients can create, edit, delete and restore events and sessions, read ticket types, report ticket sales against capacity, look up purchased tickets and their attendees, and check tickets in or out, following Events’ permissions. Ticketing tools are available while Craft Commerce is enabled. ([Docs](https://verbb.io/craft-plugins/events/docs/v3/integrations/mcp))
