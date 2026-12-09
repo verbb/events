@@ -55,5 +55,8 @@
         "test:graphql-purchased-ticket-permissions": "@php tests/regression/graphql-purchased-ticket-permissions.php",
         "test:ticket-capacity": "@php tests/regression/ticket-capacity.php",
         "test:graphql-purchased-ticket-relations": "@php tests/regression/graphql-purchased-ticket-relations.php"
+    },
+    "config": {
+        "sort-packages": true
     }
 }
