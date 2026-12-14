@@ -11,6 +11,7 @@
 - Improved the performance of checking whether sessions and ticket types are available.
 - Improved the performance of ticket updates for events with many sessions and ticket types.
 - Improved memory use and performance of the Capacity, Purchased and Remaining columns on the Events index, for events with many sessions and ticket types.
+- Improved the performance of GraphQL event queries that include sessions, ticket types or tickets.
 - Improved the performance of GraphQL queries for tickets and purchased tickets that include their event, session, ticket type or ticket. Permission checks for these relations now run once per related element in each query, rather than once per result.
 - Improved the performance of the `events_purchased_tickets_list` MCP tool.
 - Improved the performance of garbage collection for sites with many trashed purchased tickets. Purchased tickets that are still inside the retention period are no longer loaded on every run.

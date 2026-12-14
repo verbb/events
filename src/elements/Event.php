@@ -1012,9 +1012,9 @@ class Event extends Element
         if ($handle == 'tickets') {
             $this->setTickets($elements);
         } elseif ($handle == 'ticketTypes') {
-            $this->setTicketTypes($elements);
+            $this->setTicketTypes($this->_setAsOwner($elements));
         } elseif ($handle == 'sessions') {
-            $this->setSessions($elements);
+            $this->setSessions($this->_setAsOwner($elements));
         } else {
             parent::setEagerLoadedElements($handle, $elements, $plan);
         }
@@ -1719,6 +1719,29 @@ class Event extends Element
     private function _shouldSaveRevision(): bool
     {
         return ($this->id && !$this->propagating && !$this->resaving && !$this->getIsDraft() && !$this->getIsRevision() && $this->getType()->enableVersioning);
+    }
+
+    /**
+     * Shares this event with its eager-loaded sessions or ticket types, as `getSessions()` and `getTicketTypes()` do.
+     */
+    private function _setAsOwner(array $elements): array
+    {
+        foreach ($elements as $element) {
+            // Setting the owner also sets the site, so leave elements that were loaded from another one
+            if ($element->siteId !== $this->siteId) {
+                continue;
+            }
+
+            if ($element->primaryOwnerId === $this->id) {
+                $element->setPrimaryOwner($this);
+            }
+
+            if ($element->ownerId === $this->id) {
+                $element->setOwner($this);
+            }
+        }
+
+        return $elements;
     }
 
     private function _shouldQueueTicketUpdates(): bool
