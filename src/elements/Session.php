@@ -266,6 +266,7 @@ class Session extends Element implements NestedElementInterface
     public FrequencyInterface $frequency;
     public ?OccurrenceRange $occurrenceRange = null;
 
+    private static array $_duplicateGroupUids = [];
     private ?TicketCollection $_tickets = null;
     private ?string $_eventSlug = null;
     private ?string $_eventTypeHandle = null;
@@ -871,6 +872,10 @@ class Session extends Element implements NestedElementInterface
             return false;
         }
 
+        if ($isNew && !$this->propagating && $this->duplicateOf instanceof self) {
+            $this->_updateDuplicateGroup($this->duplicateOf);
+        }
+
         // Set the field layout
         if ($event = $this->getOwner()) {
             $eventType = $event->getType();
@@ -1105,6 +1110,30 @@ class Session extends Element implements NestedElementInterface
         }
 
         return $dates;
+    }
+
+    private function _updateDuplicateGroup(self $source): void
+    {
+        // Generated occurrences are given their own group. Drafts and revisions stand in for an existing occurrence.
+        if (!$this->groupUid || $this->groupUid !== $source->groupUid || !$this->getIsCanonical()) {
+            return;
+        }
+
+        if ($this->getOwnerId() === $source->getOwnerId()) {
+            // Saved as a new session, so bulk changes to the original's series must leave it alone
+            $this->groupUid = null;
+            $this->isRecurring = false;
+
+            return;
+        }
+
+        $eventId = $this->getOwner()?->getCanonicalId();
+
+        // Copied with its event, so keep the copies together as a series of their own. Sessions that were added in an
+        // event's draft stay in their series when the draft is applied.
+        if ($eventId !== $source->getOwner()?->getCanonicalId()) {
+            $this->groupUid = self::$_duplicateGroupUids[$eventId][$source->groupUid] ??= StringHelper::UUID();
+        }
     }
 
 

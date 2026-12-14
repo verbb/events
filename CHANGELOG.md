@@ -71,6 +71,8 @@
 - Fixed “All occurrences” and the other occurrence ranges skipping disabled occurrences when editing or deleting recurring sessions.
 - Fixed moving a recurring session’s occurrence across a daylight saving change shifting the other occurrences’ times by an hour.
 - Fixed weekly and monthly recurring sessions ending an hour early or late when the first session spans a daylight saving change.
+- Fixed sessions saved as new from a recurring session being moved or deleted with the original’s other occurrences.
+- Fixed duplicated events’ recurring sessions sharing a series ID with the original event’s sessions.
 - Fixed deleting sessions with a custom range not deleting selected one-off sessions.
 - Fixed deleting several selected occurrences of a recurring session with “All occurrences” or “This and future” deleting each session many times over, which could make the request time out.
 - Fixed a server error when creating a disabled recurring session with an invalid or missing “Recurring Ends” date.
