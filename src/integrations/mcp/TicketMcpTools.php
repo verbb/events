@@ -86,6 +86,7 @@ class TicketMcpTools
 
         $capacity = $this->_limit($event->capacity);
         $purchasedSeats = $event->getPurchasedSeatsCount();
+        $eventRemaining = $capacity !== null ? max(0, $capacity - $purchasedSeats) : null;
 
         return [
             'event' => [
@@ -95,10 +96,10 @@ class TicketMcpTools
                 'capacity' => $capacity,
                 'purchasedSeats' => $purchasedSeats,
                 'cancelledSeats' => $purchasedTickets->getCancelledSeatsCountForEvent($event->id),
-                'remainingSeats' => $capacity !== null ? max(0, $capacity - $purchasedSeats) : $this->_remainingAcrossSessions($allSessions->all(), $tickets->all()),
+                'remainingSeats' => $this->_remainingAcrossSessions($allSessions->all(), $tickets->all(), $eventRemaining),
                 'pendingTicketUpdates' => $event->hasPendingTicketChanges(),
             ],
-            'sessions' => array_values(array_map(function(Session $session) use ($tickets, $ticketTypes) {
+            'sessions' => array_values(array_map(function(Session $session) use ($tickets, $ticketTypes, $eventRemaining) {
                 $sessionTickets = $tickets->filter(fn(Ticket $ticket) => $ticket->sessionId === $session->id)->all();
 
                 return [
@@ -109,7 +110,7 @@ class TicketMcpTools
                     'endDate' => $this->_date($session->endDate),
                     'capacity' => $session->getCapacityLimit(),
                     'purchasedSeats' => $session->getPurchasedSeatsCount(),
-                    'remainingSeats' => $this->_remainingAcrossSessions([$session], $sessionTickets),
+                    'remainingSeats' => $this->_sessionRemaining($session, $sessionTickets, $eventRemaining),
                     'tickets' => array_values(array_map(
                         fn(Ticket $ticket) => $this->_ticketSales($ticket, $ticketTypes[$ticket->typeId]),
                         array_filter($sessionTickets, fn(Ticket $ticket) => isset($ticketTypes[$ticket->typeId])),
@@ -346,36 +347,64 @@ class TicketMcpTools
     }
 
     /**
-     * Seats remaining across sessions, as the Events index’s Remaining column counts them. Sessions without their
-     * own limit add up their tickets. Returns null when any of those tickets is unlimited.
+     * Seats remaining across sessions, capped by the event’s remaining capacity. Returns null when nothing limits them.
      */
-    private function _remainingAcrossSessions(array $sessions, array $tickets): ?int
+    private function _remainingAcrossSessions(array $sessions, array $tickets, ?int $eventRemaining): ?int
     {
         $remaining = 0;
 
         foreach ($sessions as $session) {
-            $sessionRemaining = $session->getRemainingSeatsCount();
+            $sessionRemaining = $this->_sessionRemaining($session, $tickets, $eventRemaining);
 
-            if ($sessionRemaining !== null) {
-                $remaining += $sessionRemaining;
+            if ($sessionRemaining === null) {
+                return $eventRemaining;
+            }
 
+            $remaining += $sessionRemaining;
+        }
+
+        return $eventRemaining !== null ? min($eventRemaining, $remaining) : $remaining;
+    }
+
+    /**
+     * Seats a session can still sell, with the limits checkout applies: the event’s capacity, the session’s capacity
+     * and its ticket types' capacities, whichever runs out first. Returns null when none of them is limited.
+     */
+    private function _sessionRemaining(Session $session, array $tickets, ?int $eventRemaining): ?int
+    {
+        $limits = [];
+
+        if (($sessionRemaining = $session->getRemainingSeatsCount()) !== null) {
+            $limits[] = $sessionRemaining;
+        }
+
+        if ($eventRemaining !== null) {
+            $limits[] = $eventRemaining;
+        }
+
+        // Each ticket’s remaining seats already respect the shared session and event pools, so their sum is only
+        // binding when the ticket types run out first.
+        $ticketsRemaining = 0;
+
+        foreach ($tickets as $ticket) {
+            if ($ticket->sessionId !== $session->id) {
                 continue;
             }
 
-            foreach ($tickets as $ticket) {
-                if ($ticket->sessionId !== $session->id) {
-                    continue;
-                }
+            if ($this->_isUnlimited($ticket)) {
+                $ticketsRemaining = null;
 
-                if ($this->_isUnlimited($ticket)) {
-                    return null;
-                }
-
-                $remaining += $ticket->getRemainingSeats();
+                break;
             }
+
+            $ticketsRemaining += $ticket->getRemainingSeats();
         }
 
-        return $remaining;
+        if ($ticketsRemaining !== null) {
+            $limits[] = $ticketsRemaining;
+        }
+
+        return $limits ? max(0, min($limits)) : null;
     }
 
     private function _isUnlimited(Ticket $ticket): bool
