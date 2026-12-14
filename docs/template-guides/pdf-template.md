@@ -173,8 +173,8 @@ Below we've prepared a ready-to-go template, complete with provided CSS to get y
         font-size:10px;
     }
 
-    {# Annoying alignedment issues when rending in PDF #}
-    {% if craft.app.request.getParam('format') == 'plain' %}
+    {# Alignment fixes for the HTML preview (&format=plain). A console queue runner rendering an email attachment has no web request, so check for one first. #}
+    {% if not craft.app.request.isConsoleRequest and craft.app.request.getParam('format') == 'plain' %}
 
         #purchased-on {
             display: block;
@@ -215,13 +215,8 @@ Below we've prepared a ready-to-go template, complete with provided CSS to get y
             <div id="attendee-info">
                 <span class="label">1 {{ ticket.title }} Pass</span>
 
-                {# Order details #}
-                {% if order.customer.user %}
-                    <span id="name" class="value">{{ order.customer.user.name }}</span>
-                {% else %}
-                    {% set address = ticket.getOrder().customer.addresses[0] %}
-                    <span id="name" class="value">{{ address.firstName }} {{ address.lastName }}</span>
-                {% endif %}
+                {# Order details. Guest customers usually have no name, so fall back to the billing address. #}
+                <span id="name" class="value">{{ order.customer.fullName ?: order.billingAddress.fullName ?? '' }}</span>
                 <span id="email" class="value">{{ order.customer.email }}</span>
             </div>
         </div>
