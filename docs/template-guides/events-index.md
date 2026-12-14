@@ -1,9 +1,11 @@
 # Events Index
-Create a file named `index.html` file in your `templates/shop/events` folder. This folder may vary depending on your chosen site structure. Enter the content as below:
+Create a file named `index.html` file in your `templates/shop/events` folder. This folder may vary depending on your chosen site structure. Ticket prices are shown in the currency of the customer's cart, so the template fetches it first with `craft.commerce.carts.cart`. Enter the content as below:
 
 ```twig
+{% set cart = craft.commerce.carts.cart %}
+
 {% for event in craft.events.events.all() %}
-    <h3>{{ event.title }}</h3
+    <h3>{{ event.title }}</h3>
 
     {% if event.getIsAvailable() %}
         <form method="POST" class="add-to-cart-form">
@@ -31,6 +33,8 @@ Create a file named `index.html` file in your `templates/shop/events` folder. Th
 If you wanted to only show the available tickets, and not show sold out ones, you could loop through `event.availableTickets()` instead.
 
 ```twig
+{% set cart = craft.commerce.carts.cart %}
+
 <select>
     {%- for ticket in event.availableTickets() -%}
         <option value="{{ ticket.id }}">
