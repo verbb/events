@@ -7,6 +7,7 @@
 
 ### Fixed
 - Fixed purchased tickets being cancelled when a Commerce refund failed at the gateway.
+- Fixed refunds cancelling the wrong number of purchased tickets. Small partial refunds no longer cancel a ticket, partial refunds are measured against the discounted ticket price in the store’s currency, and fully refunding an order (including over several refunds) now cancels all of its tickets.
 - Fixed `checkedIn(false)` (including the GraphQL `checkedIn: false` argument) not returning purchased tickets that had never been checked in.
 - Fixed upgrading from Events 2 setting each ticket type’s capacity to the ticket’s remaining quantity, which counted tickets sold before the upgrade twice.
 - Fixed upgrading from Events 2 not generating tickets for events that weren’t live on the primary site (for example expired, disabled or pending events), which left their purchased tickets and order line items without an Events 3 ticket. Sites that have already upgraded are repaired automatically.

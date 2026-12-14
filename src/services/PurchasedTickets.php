@@ -405,13 +405,30 @@ class PurchasedTickets extends Component
 
         $reason = Craft::t('events', 'Order refunded.');
 
+        // Once the order's payments have been refunded in full (in one refund or several), everything was returned,
+        // whatever discounts applied, so cancel every ticket. This is checked for the whole order, as fully refunding
+        // one of several payments still leaves the others paid.
+        if ($order->getTotalPaid() <= 0) {
+            $this->cancelForOrder($order, $reason);
+
+            return;
+        }
+
         if (count($ticketLineItems) === 1) {
             $lineItem = $ticketLineItems[0];
-            $unitPrice = $lineItem->getSalePrice();
+
+            // Measure a partial refund against what the customer paid per ticket, after line discounts, not
+            // the list price. A refund worth less than half a ticket cancels nothing.
+            $unitPrice = $lineItem->qty > 0 ? $lineItem->getTotal() / $lineItem->qty : 0;
 
             if ($unitPrice > 0) {
-                $qty = max(1, (int)round($event->amount / $unitPrice));
-                $this->cancelForLineItem($lineItem, $qty, $reason);
+                // Use the refund in the order's currency, like the line item. `$event->amount` is in the payment
+                // currency, which differs when the customer paid in another currency.
+                $qty = (int)round($event->refundTransaction->amount / $unitPrice);
+
+                if ($qty > 0) {
+                    $this->cancelForLineItem($lineItem, $qty, $reason);
+                }
 
                 return;
             }
