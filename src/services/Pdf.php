@@ -22,6 +22,8 @@ use yii\base\Component;
 use yii\base\ErrorException;
 use yii\base\Exception;
 
+use Throwable;
+
 class Pdf extends Component
 {
     // Constants
@@ -96,7 +98,8 @@ class Pdf extends Component
 
         try {
             $html = $view->renderTemplate($event->template, $variables);
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
+            // Twig errors aren't `yii\base\Exception`s, so catch everything to log the error and render the fallback.
             // Set the pdf html to the render error.
             if ($order) {
                 Craft::error('Ticket PDF render error. Order number: ' . $order->getShortNumber() . '. ' . $e->getMessage());
