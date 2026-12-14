@@ -293,6 +293,7 @@ class PurchasedTicket extends Element
     private ?User $_customer = null;
     private ?LineItem $_lineItem = null;
     private ?Order $_order = null;
+    private TicketType|false|null $_fieldLayoutTicketType = null;
 
 
     // Public Methods
@@ -339,7 +340,9 @@ class PurchasedTicket extends Element
 
     public function getFieldLayout(): ?FieldLayout
     {
-        if ($ticketType = $this->getTicketType()) {
+        // Fall back to a ticket type that's in the trash or only on another site. Craft saves an element's content from
+        // its field layout, so without one a resave would wipe the values captured at checkout.
+        if ($ticketType = $this->getTicketType() ?? $this->_getFieldLayoutTicketType()) {
             if ($ticketTypeFieldLayout = $ticketType->getFieldLayout()) {
                 // Return a new field layout for just the custom fields
                 $fields = $ticketTypeFieldLayout->getCustomFieldElements();
@@ -728,6 +731,25 @@ class PurchasedTicket extends Element
 
     // Private Methods
     // =========================================================================
+
+    private function _getFieldLayoutTicketType(): ?TicketType
+    {
+        if (!$this->ticketTypeId) {
+            return null;
+        }
+
+        if ($this->_fieldLayoutTicketType === null) {
+            $this->_fieldLayoutTicketType = TicketType::find()
+                ->id($this->ticketTypeId)
+                ->site('*')
+                ->unique()
+                ->status(null)
+                ->trashed(null)
+                ->one() ?? false;
+        }
+
+        return $this->_fieldLayoutTicketType ?: null;
+    }
 
     private function _getCustomerFirstName(): ?string
     {

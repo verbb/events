@@ -27,6 +27,7 @@
 - Fixed upgrading from Events 2 not generating tickets for events that weren’t live on the primary site (for example expired, disabled or pending events), which left their purchased tickets and order line items without an Events 3 ticket. Sites that have already upgraded are repaired automatically.
 - Fixed purchased tickets that were in the trash when upgrading to 3.1.5 or later staying in the trash, where garbage collection would permanently delete them. They’re now restored as cancelled purchased tickets, including on sites that have already upgraded.
 - Fixed reverting an event to an earlier revision trashing the sessions and ticket types in that revision.
+- Fixed resaving purchased tickets clearing their custom field values when their ticket type was in the trash or not available on the primary site.
 - Fixed tickets keeping their old price in Commerce after their ticket type’s price changed, which made catalog pricing rules and the `price` ticket query param use the old price.
 - Fixed an error when adding tickets to a cart on a site that uses a non-primary Craft Commerce store, and tickets using the primary store’s catalog pricing on those sites.
 - Fixed Craft Commerce catalog pricing rules that set the regular price (not a promotional price) having no effect on ticket prices. Existing rules that cover tickets, including rules with no product condition, now change ticket prices.
