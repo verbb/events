@@ -877,6 +877,12 @@ class Session extends Element implements NestedElementInterface
                 $record->id = $this->id;
             }
 
+            // Mark changed session columns as dirty, as Craft only tracks element attributes. An occurrence range copies
+            // dirty attributes to the other sessions in the series.
+            if (!$isNew) {
+                $this->setDirtyAttributes($this->_getChangedRecordAttributes($record));
+            }
+
             // Save the current ID for later, in this is a draft and there are recurring sessions that need updating
             $currentId = $this->id;
 
@@ -1013,6 +1019,26 @@ class Session extends Element implements NestedElementInterface
         $safeAttributes = array_flip($model->safeAttributes());
 
         return array_intersect_key(ComponentHelper::cleanseConfig($config), $safeAttributes);
+    }
+
+    private function _getChangedRecordAttributes(SessionRecord $record): array
+    {
+        $changed = [];
+
+        if ((bool)$record->allDay !== $this->allDay) {
+            $changed[] = 'allDay';
+        }
+
+        // Just in case the database column isn't there yet
+        if ($record->hasAttribute('capacity')) {
+            $capacity = $record->capacity === null ? null : (int)$record->capacity;
+
+            if ($capacity !== $this->capacity) {
+                $changed[] = 'capacity';
+            }
+        }
+
+        return $changed;
     }
 
     private function _getRecurringSessionDates(): array
