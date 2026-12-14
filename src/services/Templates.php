@@ -34,7 +34,9 @@ class Templates extends BaseTemplates
             EventType::class => ['id', 'uid', 'name', 'handle'],
             Session::class => ['dateSummary', 'allDay', 'capacity', 'startDate', 'endDate', 'event', 'eventId'],
             Ticket::class => ['sku', 'event', 'eventId', 'session', 'sessionId', 'type', 'typeId'],
-            PurchasedTicket::class => ['event', 'ticket'],
+            // The purchased ticket's own documented properties. `order` and `lineItem` are left out on purpose, as they
+            // lead to the buyer's details.
+            PurchasedTicket::class => ['event', 'eventId', 'session', 'sessionId', 'ticket', 'ticketId', 'ticketType', 'orderId', 'lineItemId', 'checkedIn', 'checkedInDate', 'reservationStatus', 'cancelledAt', 'cancelledReason', 'isActive', 'isCancelled'],
         ] + parent::getDefaultSandboxedAllowedProperties();
     }
 }

@@ -287,6 +287,7 @@ class PurchasedTicket extends Element
     public ?int $orderId = null;
     // public ?string $ticketSku = null;
 
+    private static array $_failedTitleFormats = [];
     private ?Event $_event = null;
     private ?Session $_session = null;
     private ?Ticket $_ticket = null;
@@ -370,9 +371,19 @@ class PurchasedTicket extends Element
     {
         if ($eventType = $this->getEvent()?->getType()) {
             try {
-                return Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($eventType->purchasedTicketTitleFormat, $this);
+                $title = Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($eventType->purchasedTicketTitleFormat, $this);
+
+                if (trim($title) !== '') {
+                    return $title;
+                }
+
+                $this->_logTitleFormatError($eventType->purchasedTicketTitleFormat, 'It rendered an empty title.');
             } catch (Throwable $e) {
+                $this->_logTitleFormatError($eventType->purchasedTicketTitleFormat, $e->getMessage());
             }
+
+            // Name the ticket as the default format does, so it can still be told apart in lists and at check-in
+            return implode(' - ', array_filter([$this->getEvent()->title, $this->getTicket()?->title])) ?: null;
         }
 
         return null;
@@ -829,5 +840,17 @@ class PurchasedTicket extends Element
         }
 
         return null;
+    }
+
+    private function _logTitleFormatError(string $format, string $reason): void
+    {
+        // Titles are rendered for every purchased ticket that's loaded, so log each format once per request
+        if (isset(self::$_failedTitleFormats[$format])) {
+            return;
+        }
+
+        self::$_failedTitleFormats[$format] = true;
+
+        Events::warning("Couldn’t render the purchased ticket title format “{$format}”: {$reason}");
     }
 }
