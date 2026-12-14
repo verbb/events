@@ -84,7 +84,12 @@ class EventsController extends Controller
             }
         }
 
-        $editableSiteIds = $sitesService->getEditableSiteIds();
+        // Only sites the user can edit and the event type is enabled for can hold the new event.
+        $editableSiteIds = array_values(array_intersect($sitesService->getEditableSiteIds(), array_keys($eventType->getSiteSettings())));
+
+        if (!$editableSiteIds) {
+            throw new ForbiddenHttpException('User not authorized to edit content in any of the event type’s sites.');
+        }
 
         if (!in_array($site->id, $editableSiteIds)) {
             // Go with the first one
