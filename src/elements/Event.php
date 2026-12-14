@@ -1520,17 +1520,9 @@ class Event extends Element
                     continue;
                 }
 
-                $sessionSum = 0;
-                $sessionHasLimit = false;
+                $sessionSum = $this->_ticketTypesCapacity($ticketTypes);
 
-                foreach ($ticketTypes as $ticketType) {
-                    if ($ticketType->capacity !== null && $ticketType->capacity !== '') {
-                        $sessionHasLimit = true;
-                        $sessionSum += (int)$ticketType->capacity;
-                    }
-                }
-
-                if (!$sessionHasLimit) {
+                if ($sessionSum === null) {
                     return Craft::t('events', 'Unlimited');
                 }
 
@@ -1540,17 +1532,27 @@ class Event extends Element
             return (string)$sum;
         }
 
-        $sum = 0;
-        $hasLimit = false;
+        $sum = $this->_ticketTypesCapacity($ticketTypes);
 
-        foreach ($this->getTicketTypes(true) as $ticketType) {
-            if ($ticketType->capacity !== null && $ticketType->capacity !== '') {
-                $hasLimit = true;
-                $sum += (int)$ticketType->capacity;
+        return $sum !== null ? (string)$sum : Craft::t('events', 'Unlimited');
+    }
+
+    /**
+     * The total capacity of the ticket types, or null when there are none or any of them is unlimited (blank capacity).
+     */
+    private function _ticketTypesCapacity(iterable $ticketTypes): ?int
+    {
+        $sum = null;
+
+        foreach ($ticketTypes as $ticketType) {
+            if ($ticketType->capacity === null || $ticketType->capacity === '') {
+                return null;
             }
+
+            $sum = ($sum ?? 0) + (int)$ticketType->capacity;
         }
 
-        return $hasLimit ? (string)$sum : Craft::t('events', 'Unlimited');
+        return $sum;
     }
 
     private function getCpRemainingSeatsLabel(): string
