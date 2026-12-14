@@ -4,7 +4,7 @@ Create a file named `index.html` file in your `templates/shop/events` folder. Th
 ```twig
 {% set cart = craft.commerce.carts.cart %}
 
-{% for event in craft.events.events.all() %}
+{% for event in craft.events.events.with(['tickets']).all() %}
     <h3>{{ event.title }}</h3>
 
     {% if event.getIsAvailable() %}
@@ -29,6 +29,8 @@ Create a file named `index.html` file in your `templates/shop/events` folder. Th
     {% endif %}
 {% endfor %}
 ```
+
+Adding `with(['tickets'])` loads the tickets for every event together. Without it, the page runs extra database queries for each event it lists.
 
 If you wanted to only show the available tickets, and not show sold out ones, you could loop through `event.availableTickets()` instead.
 
