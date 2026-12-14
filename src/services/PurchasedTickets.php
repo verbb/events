@@ -142,6 +142,7 @@ class PurchasedTickets extends Component
     public function clearCountCaches(): void
     {
         $this->_counts = [];
+        TicketCapacity::clearCache();
     }
 
     public function cancelPurchasedTicket(PurchasedTicket $purchasedTicket, ?string $reason = null): bool

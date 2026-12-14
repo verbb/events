@@ -57,16 +57,20 @@ class TicketCapacity
             }
 
             $tickets = array_map(static fn($line) => $line->getPurchasable(), $lines);
-            self::lockEvents(array_map(static fn($ticket) => $ticket->eventId, $tickets));
-            $state = self::_state($tickets, true);
+            $eventIds = array_map(static fn($ticket) => $ticket->eventId, $tickets);
+            self::lockEvents($eventIds);
             $issued = [];
 
-            // Released reservations still count as issued when completion is replayed.
-            foreach ($state['reservations'] as $reservation) {
-                if ((int)$reservation['orderId'] === $order->id) {
-                    $id = (int)$reservation['lineItemId'];
-                    $issued[$id] = ($issued[$id] ?? 0) + 1;
-                }
+            // Released reservations still count as issued when completion is replayed. Commerce completes each line
+            // item separately, so check this order's own purchases before reading the events' capacity.
+            foreach (self::_rows((new Query())
+                ->select(['pt.lineItemId'])
+                ->from(['pt' => '{{%events_purchased_tickets}}'])
+                ->innerJoin(['el' => Table::ELEMENTS], '[[el.id]] = [[pt.id]]')
+                ->where(['pt.eventId' => array_unique($eventIds), 'pt.orderId' => $order->id])
+                ->orderBy(['pt.id' => SORT_ASC]), true) as $reservation) {
+                $id = (int)$reservation['lineItemId'];
+                $issued[$id] = ($issued[$id] ?? 0) + 1;
             }
 
             if ($issued) {
@@ -81,6 +85,8 @@ class TicketCapacity
 
                 return true;
             }
+
+            $state = self::_state($tickets, true);
 
             if (self::_errors($lines, $state)) {
                 throw new RuntimeException('The remaining event or session capacity no longer covers this order.');
@@ -145,6 +151,14 @@ class TicketCapacity
         return self::_fits([$ticket->id => 1], $state);
     }
 
+    /**
+     * Forgets the used seats memoised for cart validation. `PurchasedTickets::clearCountCaches()` calls this.
+     */
+    public static function clearCache(): void
+    {
+        self::$_used = [];
+    }
+
     public static function lockEvents(array $ids): void
     {
         $ids = array_unique(array_map('intval', $ids));
@@ -198,34 +212,71 @@ class TicketCapacity
             $metadata[(int)$row['id']] = $row;
         }
 
-        $reservations = self::_rows((new Query())
-            ->select(['pt.*', 'el.enabled', 'el.dateDeleted'])
+        // Locked reads always see current purchases. Unlocked ones run for every ticket line each time a cart is
+        // validated, so they share one result until an Events element changes. They only advise the customer, as
+        // allocation repeats the check under lock.
+        if ($lock) {
+            $used = self::_used($eventIds, true);
+        } else {
+            $key = array_map('intval', $eventIds);
+            sort($key, SORT_NUMERIC);
+            $key = implode(',', $key);
+            $used = self::$_used[$key] ?? self::_used($eventIds, false);
+
+            // Nothing read inside a transaction is kept, because it may still roll back.
+            if (Craft::$app->getDb()->getTransaction() === null) {
+                self::$_used[$key] = $used;
+            }
+        }
+
+        return compact('metadata', 'used');
+    }
+
+    private static function _used(array $eventIds, bool $lock): array
+    {
+        $reservations = (new Query())
             ->from(['pt' => '{{%events_purchased_tickets}}'])
             ->innerJoin(['el' => Table::ELEMENTS], '[[el.id]] = [[pt.id]]')
-            ->where(['pt.eventId' => $eventIds])
-            ->orderBy(['pt.id' => SORT_ASC]), $lock);
+            ->where(['pt.eventId' => $eventIds]);
+        $pt = 'pt';
+        $el = 'el';
+
+        // PostgreSQL can't lock a grouped query, so lock the same rows in a subquery and group that.
+        if ($lock && Craft::$app->getDb()->getIsPgsql()) {
+            $command = $reservations->select(['pt.eventId', 'pt.sessionId', 'pt.ticketId', 'pt.ticketTypeId', 'pt.reservationStatus', 'el.enabled', 'el.dateDeleted'])->createCommand();
+            $reservations = (new Query())->from(['r' => '(' . $command->getSql() . ' FOR UPDATE)'])->addParams($command->params);
+            $pt = $el = 'r';
+            $lock = false;
+        }
+
+        // Count active purchases per pool and ticket type in the database rather than loading every purchase row.
+        $rows = self::_rows($reservations
+            ->select(["$pt.eventId", "$pt.sessionId", "$pt.ticketId", "$pt.ticketTypeId", 'purchases' => new Expression("SUM(CASE WHEN [[$pt.reservationStatus]] = :activeReservation AND [[$el.enabled]] = TRUE AND [[$el.dateDeleted]] IS NULL THEN 1 ELSE 0 END)", [':activeReservation' => PurchasedTicket::RESERVATION_STATUS_ACTIVE])])
+            ->groupBy(["$pt.eventId", "$pt.sessionId", "$pt.ticketId", "$pt.ticketTypeId"]), $lock);
         $weights = [];
 
-        foreach (self::_rows((new Query())->select(['id', 'seatsPerTicket'])->from('{{%events_ticket_types}}')->where(['id' => array_column($reservations, 'ticketTypeId')])->orderBy(['id' => SORT_ASC]), $lock) as $row) {
-            $weights[(int)$row['id']] = max(1, (int)$row['seatsPerTicket']);
+        if ($rows) {
+            foreach (self::_rows((new Query())->select(['id', 'seatsPerTicket'])->from('{{%events_ticket_types}}')->where(['id' => array_values(array_unique(array_column($rows, 'ticketTypeId')))])->orderBy(['id' => SORT_ASC]), $lock) as $row) {
+                $weights[(int)$row['id']] = max(1, (int)$row['seatsPerTicket']);
+            }
         }
 
         $used = ['eventId' => [], 'sessionId' => [], 'ticketId' => []];
 
-        foreach ($reservations as $reservation) {
-            if (!$reservation['enabled'] || $reservation['dateDeleted'] || $reservation['reservationStatus'] !== PurchasedTicket::RESERVATION_STATUS_ACTIVE) {
+        foreach ($rows as $row) {
+            if (!(int)$row['purchases']) {
                 continue;
             }
 
-            $seats = $weights[(int)$reservation['ticketTypeId']] ?? 1;
+            $seats = (int)$row['purchases'] * ($weights[(int)$row['ticketTypeId']] ?? 1);
 
             foreach ($used as $key => $counts) {
-                $id = (int)$reservation[$key];
+                $id = (int)$row[$key];
                 $used[$key][$id] = ($counts[$id] ?? 0) + $seats;
             }
         }
 
-        return compact('metadata', 'reservations', 'used');
+        return $used;
     }
 
     private static function _errors(array $lines, array $state): array
@@ -312,4 +363,10 @@ class TicketCapacity
             $order->clearNotices('eventsTicketAllocation');
         }
     }
+
+
+    // Properties
+    // =========================================================================
+
+    private static array $_used = [];
 }

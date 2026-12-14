@@ -7,6 +7,7 @@
 - Added `verbb\events\elements\PurchasedTicket::getFirstName()`, `getLastName()` and `getEmail()`, so purchased tickets have `firstName`, `lastName` and `email`.
 
 ### Changed
+- Improved the performance of ticket capacity checks on cart updates, checkout and purchased ticket restores for events with many purchased tickets. Used seats are now counted in the database and shared across the checks in a request.
 - Improved the performance of upgrading from Events 2 on sites with many purchased tickets.
 
 ### Fixed
