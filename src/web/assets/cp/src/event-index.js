@@ -110,7 +110,7 @@ Craft.Events.EventIndex = Craft.BaseElementIndex.extend({
                 this.addListener(this.$newEventBtn, 'click mousedown', (ev) => {
                     // If this is the element index, check for Ctrl+clicks and middle button clicks
                     if (this.settings.context === 'index' && ((ev.type === 'click' && Garnish.isCtrlKeyPressed(ev)) || (ev.type === 'mousedown' && ev.originalEvent.button === 1))) {
-                        window.open(Craft.getUrl(`events/events/${eventType.handle}/new`));
+                        window.open(Craft.getUrl(`events/events/${selectedEventType.handle}/new`));
                     } else if (ev.type === 'click') {
                         this._createEvent(selectedEventType.id);
                     }
