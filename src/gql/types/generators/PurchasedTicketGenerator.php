@@ -31,7 +31,9 @@ class PurchasedTicketGenerator implements GeneratorInterface
                 continue;
             }
 
-            $contentFields = $eventType->getCustomFields();
+            // Purchased tickets hold the ticket type's custom fields (such as attendee details). The event's fields are
+            // kept so existing queries still validate, although purchased tickets don't hold their values.
+            $contentFields = array_merge($eventType->getCustomFields(), $eventType->getTicketTypeFieldLayout()->getCustomFields());
             $contentFieldGqlTypes = [];
 
             foreach ($contentFields as $contentField) {

@@ -59,6 +59,7 @@
 - Fixed GraphQL errors when using the `allDay` session argument, the `ticketTypeId` ticket argument, the `userId` purchased ticket argument, or the `firstName`, `lastName` and `email` purchased ticket fields.
 - Fixed GraphQL errors when querying the `allDay` event field, `quantity` ticket field or `user` purchased ticket field.
 - Fixed GraphQL queries for purchased tickets returning errors when the ticket’s event was in the trash.
+- Fixed GraphQL purchased ticket types not including the ticket type field layout’s fields, so attendee details couldn’t be queried.
 - Fixed tickets without a capacity limit showing a very large number for Capacity and Available in an event’s Tickets field.
 - Fixed Cmd/Ctrl-clicking or middle-clicking the “New event” button on the Events index not opening a new tab.
 - Fixed an error when accessing `eventType` on a purchased ticket.
