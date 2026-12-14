@@ -114,10 +114,11 @@ class EventTicketUpdates extends Component
         }
 
         if ($hasPendingChanges) {
-            $failedUpdate = $this->getLatestFailedUpdate((int)$event->id);
+            // A failure only explains the pending changes when no other update has run since.
+            $latestUpdate = $this->_getLatestUpdate((int)$event->id);
 
-            if ($failedUpdate) {
-                return array_merge($this->getStatusPayload($failedUpdate), [
+            if ($latestUpdate?->status === EventTicketUpdate::STATUS_FAILED) {
+                return array_merge($this->getStatusPayload($latestUpdate), [
                     'state' => EventTicketUpdate::STATUS_FAILED,
                     'hasPendingChanges' => true,
                 ]);
@@ -214,6 +215,16 @@ class EventTicketUpdates extends Component
 
     // Private Methods
     // =========================================================================
+
+    private function _getLatestUpdate(int $eventId): ?EventTicketUpdate
+    {
+        $record = EventTicketUpdateRecord::find()
+            ->where(['eventId' => $eventId])
+            ->orderBy(['id' => SORT_DESC])
+            ->one();
+
+        return $record ? $this->_hydrate($record) : null;
+    }
 
     private function _hydrate(EventTicketUpdateRecord $record): EventTicketUpdate
     {

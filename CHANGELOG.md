@@ -55,6 +55,7 @@
 - Fixed sessions and ticket types that were changed while ticket updates were running being reported as up to date. The event now shows pending ticket updates afterwards, or queues another update when Apply Pending Ticket Updates is enabled.
 - Fixed events reporting pending ticket updates after their ticket types were reordered.
 - Fixed events reporting pending ticket updates after a draft that was started before the last ticket update was applied.
+- Fixed the Ticket Status panel showing an earlier failed ticket update for new changes after a later update had succeeded.
 - Fixed `one()`, `limit` and `offset` on ticket queries returning tickets out of session and ticket type order after sessions or ticket types were reordered.
 - Fixed eager-loaded event tickets not following the session and ticket type order.
 - Fixed `Session::getTickets()` and `TicketType::getTickets()` missing unavailable tickets after `getIsAvailable()` or `getAvailableTickets()` was called on the same session or ticket type.
