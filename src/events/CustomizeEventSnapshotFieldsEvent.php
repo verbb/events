@@ -10,6 +10,7 @@ class CustomizeEventSnapshotFieldsEvent extends Event
     // Properties
     // =========================================================================
 
-    public EventElement $event;
+    // Null when the ticket’s event no longer exists or is in the trash.
+    public ?EventElement $event = null;
     public array $fields = [];
 }

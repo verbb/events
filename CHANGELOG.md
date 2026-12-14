@@ -29,6 +29,7 @@
 - Fixed Settings › Emails only listing the primary store’s Commerce emails on multi-store installs.
 - Fixed session titles only updating on the site the session was saved in, leaving other sites (and their ticket line item descriptions) with outdated dates.
 - Fixed an error when adding tickets to a cart, and when updating Events, on Craft Commerce 5.0–5.2.
+- Fixed an error when adding a ticket to the cart after its event had been deleted.
 - Fixed ticket updates staying queued forever when their event was deleted before the queue ran them, or when the update’s job was lost. Applying ticket updates again now queues a new update.
 - Fixed tickets never being generated for event types that aren’t enabled for the primary site.
 - Fixed `one()`, `limit` and `offset` on ticket queries returning tickets out of session and ticket type order after sessions or ticket types were reordered.

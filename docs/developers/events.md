@@ -277,7 +277,7 @@ Event::on(Ticket::class, Ticket::EVENT_AFTER_CAPTURE_TICKET_SNAPSHOT, function(C
 ### The `beforeCaptureEventSnapshot` Event
 The event that is triggered before a ticket’s event data is captured for a line item snapshot.
 
-Add custom field handles to `$event->fields` to include those fields of the Event element in the snapshot. `$event->event` is the ticket’s Event element.
+Add custom field handles to `$event->fields` to include those fields of the Event element in the snapshot. `$event->event` is the ticket’s Event element, or `null` when the event has been deleted.
 
 ```php
 use verbb\events\elements\Ticket;
@@ -293,7 +293,7 @@ Event::on(Ticket::class, Ticket::EVENT_BEFORE_CAPTURE_EVENT_SNAPSHOT, function(C
 ### The `afterCaptureEventSnapshot` Event
 The event that is triggered after a ticket’s event data is captured for a line item snapshot.
 
-`$event->fieldData` holds the captured event data. Listeners can add to it, change it or remove values before it’s stored.
+`$event->fieldData` holds the captured event data. Listeners can add to it, change it or remove values before it’s stored. `$event->event` is the ticket’s Event element, or `null` when the event has been deleted, in which case `$event->fieldData` starts empty.
 
 ```php
 use verbb\events\elements\Ticket;
