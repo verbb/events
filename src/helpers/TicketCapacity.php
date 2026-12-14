@@ -105,7 +105,12 @@ class TicketCapacity
                         'orderId' => $order->id,
                         'lineItemId' => $line->id,
                     ]);
-                    $purchase->setFieldValues($ticket->getSerializedFieldValues());
+
+                    // Purchased tickets use the ticket type's field layout, so they start with its values. Line item
+                    // options (such as attendee details) are applied over them.
+                    if ($ticketType = $ticket->getType()) {
+                        $purchase->setFieldValues($ticketType->getSerializedFieldValues());
+                    }
 
                     foreach ($line->options as $option => $value) {
                         try {

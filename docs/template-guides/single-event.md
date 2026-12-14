@@ -119,3 +119,4 @@ For example, let's say you have a 'Child' ticket type setup, with a custom field
 
 After checkout has been completed, any line item option that matches a custom field on your ticket type will be copied across to the resulting [purchased ticket](docs:reference/purchased-ticket). You'll be able to easily see the values as provided in the control panel, when viewing your purchased tickets.
 
+Purchased tickets start with the values of their ticket type’s custom fields, and matching line item options replace them.
