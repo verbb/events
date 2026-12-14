@@ -19,6 +19,7 @@
 - Fixed tickets keeping their old price in Commerce after their ticket type’s price changed, which made catalog pricing rules and the `price` ticket query param use the old price.
 - Fixed an error when adding tickets to a cart on a site that uses a non-primary Craft Commerce store, and tickets using the primary store’s catalog pricing on those sites.
 - Fixed Craft Commerce catalog pricing rules that set the regular price (not a promotional price) having no effect on ticket prices. Existing rules that cover tickets, including rules with no product condition, now change ticket prices.
+- Fixed saving a ticket type from a site whose Craft Commerce store uses a currency with a different number of decimals (such as JPY) rounding and changing its price for every store.
 - Fixed an error when adding tickets to a cart, and when updating Events, on Craft Commerce 5.0–5.2.
 - Fixed Klaviyo Connect order events losing line item IDs, options and pricing details for tickets.
 

@@ -401,6 +401,13 @@ class TicketType extends Element implements NestedElementInterface
 
             // nullify if conversion fails
             $price = $price ?: null;
+
+            // The price is shared by every store, but the control panel shows it rounded to the edited site's store
+            // currency. Keep the stored price when that rounded value comes back unchanged, so saving from a site with
+            // fewer (or more) decimals doesn't rewrite it.
+            if ($price && $this->_price !== null && $this->_isPriceInputUnchanged($price)) {
+                return;
+            }
         }
 
         if ($price instanceof Money) {
@@ -928,6 +935,18 @@ class TicketType extends Element implements NestedElementInterface
     protected function ownerType(): ?string
     {
         return Event::class;
+    }
+
+
+    // Private Methods
+    // =========================================================================
+
+    private function _isPriceInputUnchanged(Money $posted): bool
+    {
+        $currency = $posted->getCurrency()->getCode();
+        $current = Commerce::getInstance()->getCurrencies()->getTeller($currency)->convertToMoney($this->_price);
+
+        return $current->equals($posted);
     }
 
 }
