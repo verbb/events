@@ -567,7 +567,7 @@ class PurchasedTicket extends Element
     {
         $event = $this->getEvent();
 
-        return $event?->getEventType();
+        return $event?->getType();
     }
 
     public function getCheckInUrl(): string
