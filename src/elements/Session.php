@@ -969,6 +969,21 @@ class Session extends Element implements NestedElementInterface
                     ], false);
                 }
             }
+        } elseif ($owner = $this->getOwner()) {
+            // Each of the session's other sites needs its own title, rendered with the event as it is on that site. Craft can
+            // pass the saved site's event, and the live event doesn't have a draft's title while the draft is being applied.
+            $source = $this->propagatingFrom instanceof self ? $this->propagatingFrom->getOwner() : null;
+            $eventId = $source?->applyingDraft ? $source->id : $owner->id;
+            $event = $owner;
+
+            if ($eventId !== $owner->id || $owner->siteId !== $this->siteId) {
+                $event = Craft::$app->getElements()->getElementById($eventId, Event::class, $this->siteId, ['trashed' => null]) ?? $owner;
+            }
+
+            // The format reads the event from the session, so only swap it while rendering
+            $this->traitSetOwner($event);
+            $this->updateTitle($event);
+            $this->traitSetOwner($owner);
         }
 
         parent::afterSave($isNew);
