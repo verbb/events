@@ -115,10 +115,12 @@ class OccurrenceRange extends Model
             return [];
         }
 
+        // Every occurrence in the range, whatever its status
         $query = Session::find()
             ->groupUid($startSession->groupUid)
             ->ownerId($startSession->getOwnerId())
             ->siteId($startSession->siteId)
+            ->status(null)
             ->drafts(null)
             ->provisionalDrafts(null);
 
