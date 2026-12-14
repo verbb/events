@@ -7,6 +7,7 @@ use verbb\events\elements\Session;
 use verbb\events\elements\TicketType;
 use verbb\events\errors\EventTypeNotFoundException;
 use verbb\events\events\EventTypeEvent;
+use verbb\events\helpers\TicketDescriptions;
 use verbb\events\models\EventType;
 use verbb\events\models\EventTypeSite;
 use verbb\events\records\EventType as EventTypeRecord;
@@ -201,6 +202,7 @@ class EventTypes extends Component
         $data = $event->newValue;
         $shouldResaveEvents = false;
         $shouldResaveEventSessions = false;
+        $shouldUpdateTicketDescriptions = false;
 
         // Make sure fields and sites are processed
         ProjectConfigHelper::ensureAllSitesProcessed();
@@ -236,6 +238,10 @@ class EventTypes extends Component
 
             if ($eventTypeRecord->sessionTitleFormat != $sessionTitleFormat) {
                 $shouldResaveEventSessions = true;
+            }
+
+            if ($eventTypeRecord->ticketTitleFormat != $ticketTitleFormat) {
+                $shouldUpdateTicketDescriptions = !$isNewEventType;
             }
 
             $eventTypeRecord->sessionTitleFormat = $sessionTitleFormat;
@@ -440,6 +446,12 @@ class EventTypes extends Component
 
         // Clear caches
         $this->_eventTypes = null;
+
+        // Commerce stores ticket titles as their descriptions, so bring them in line with the new Ticket Title Format.
+        // This needs the cleared cache, so tickets render with the new format.
+        if ($shouldUpdateTicketDescriptions && ($eventIds = Event::find()->typeId($eventTypeRecord->id)->status(null)->ids())) {
+            TicketDescriptions::sync(['eventId' => $eventIds]);
+        }
 
         // Fire an 'afterSaveEventType' event
         if ($this->hasEventHandlers(self::EVENT_AFTER_SAVE_EVENTTYPE)) {

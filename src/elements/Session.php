@@ -10,6 +10,7 @@ use verbb\events\elements\actions\DeleteSessions;
 use verbb\events\elements\db\SessionQuery;
 use verbb\events\elements\traits\PurchasedTicketTrait;
 use verbb\events\frequencies;
+use verbb\events\helpers\TicketDescriptions;
 use verbb\events\models\EventType;
 use verbb\events\models\FrequencyRepeatEnd;
 use verbb\events\models\OccurrenceRange;
@@ -998,6 +999,11 @@ class Session extends Element implements NestedElementInterface
 
             // Check if we should update any other recurring sessions
             $this->occurrenceRange?->updateSessions($this);
+
+            // Ticket titles include the session's title, which Commerce stores as the ticket's description
+            if (!$isNew && !$this->getIsDraft() && !$this->getIsRevision()) {
+                TicketDescriptions::sync(['sessionId' => $this->id, 'siteId' => $this->siteId]);
+            }
         }
     }
 

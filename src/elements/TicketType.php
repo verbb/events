@@ -4,6 +4,7 @@ namespace verbb\events\elements;
 use verbb\events\Events;
 use verbb\events\elements\db\TicketTypeQuery;
 use verbb\events\elements\traits\PurchasedTicketTrait;
+use verbb\events\helpers\TicketDescriptions;
 use verbb\events\helpers\TicketHelper;
 use verbb\events\helpers\TicketPurchasableStoreSync;
 use verbb\events\models\EventType;
@@ -795,6 +796,11 @@ class TicketType extends Element implements NestedElementInterface
         }
 
         parent::afterSave($isNew);
+
+        // Ticket titles include the ticket type's title, which Commerce stores as the ticket's description
+        if (!$this->propagating && !$isNew && !$this->getIsDraft() && !$this->getIsRevision()) {
+            TicketDescriptions::sync(['typeId' => $this->id, 'siteId' => $this->siteId]);
+        }
     }
 
     public function beforeDelete(): bool

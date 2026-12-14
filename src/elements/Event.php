@@ -10,6 +10,7 @@ use verbb\events\elements\db\SessionQuery;
 use verbb\events\elements\db\TicketQuery;
 use verbb\events\elements\db\TicketTypeQuery;
 use verbb\events\elements\traits\PurchasedTicketTrait;
+use verbb\events\helpers\TicketDescriptions;
 use verbb\events\models\EventTicketUpdate;
 use verbb\events\models\EventType;
 use verbb\events\records\Event as EventRecord;
@@ -1269,6 +1270,11 @@ class Event extends Element
         // Queue ticket updates based on the sessions and ticket types for this event
         if ($this->_shouldQueueTicketUpdates()) {
             Events::$plugin->getEventTicketUpdates()->queueUpdate($this);
+        }
+
+        // A Ticket Title Format can include event content, and Commerce stores ticket titles as their descriptions
+        if (!$isNew && !$this->getIsDraft() && !$this->getIsRevision()) {
+            TicketDescriptions::sync(['eventId' => $this->id, 'siteId' => $this->siteId]);
         }
     }
 
