@@ -177,8 +177,8 @@ class Ticket extends Purchasable
 
         if ($eventType = $this->getEvent()?->getType()) {
             try {
-                // Title and SKU are dynamic
-                $this->title = $this->getDescription();
+                // Title and SKU are dynamic. The title format isn't validated, so keep it within the title column's length.
+                $this->title = mb_substr($this->getDescription(), 0, 255);
 
                 if (!$this->sku && $eventType->ticketSkuFormat) {
                     $this->sku = Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($eventType->ticketSkuFormat, $this);

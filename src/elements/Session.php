@@ -640,6 +640,9 @@ class Session extends Element implements NestedElementInterface
         LocaleHelper::switchAppLanguage($this->getSite()->language, null, function() use ($event) {
             $title = Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($event->getType()->sessionTitleFormat, $this);
 
+            // The rendered format isn't validated, so keep it within the title column's length
+            $title = mb_substr($title, 0, 255);
+
             // Direct DB update, as this is `afterSave`
             Db::update(Table::ELEMENTS_SITES, ['title' => $title], ['elementId' => $this->id, 'siteId' => $this->siteId]);
 

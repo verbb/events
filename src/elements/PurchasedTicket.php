@@ -303,7 +303,8 @@ class PurchasedTicket extends Element
     public function init(): void
     {
         if ($title = $this->getDynamicTitle()) {
-            $this->title = $title;
+            // The title format isn't validated, so keep it within the title column's length
+            $this->title = mb_substr($title, 0, 255);
         }
 
         parent::init();

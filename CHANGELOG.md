@@ -46,6 +46,7 @@
 - Fixed eager-loaded event tickets not following the session and ticket type order.
 - Fixed `Session::getTickets()` and `TicketType::getTickets()` missing unavailable tickets after `getIsAvailable()` or `getAvailableTickets()` was called on the same session or ticket type.
 - Fixed capacity, allowed quantity and seats per ticket inputs saving non-integer text such as “1,000” or “unlimited” as a different number. They now show a validation error.
+- Fixed an error when saving sessions, tickets or purchased tickets whose title format rendered more than 255 characters. Their titles are now cut to fit.
 - Fixed Commerce’s order editor listing and searching tickets by an outdated title after their ticket type, session, event or Ticket Title Format changed. ([#182](https://github.com/verbb/events/issues/182))
 - Fixed `resave/events-tickets` not applying the event type’s Ticket SKU Format to existing tickets.
 - Fixed `resave/events-tickets` failing for tickets of events in the trash. These tickets are now skipped until their event is restored.
