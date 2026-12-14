@@ -65,6 +65,7 @@
 - Fixed weekly and monthly recurring sessions ending an hour early or late when the first session spans a daylight saving change.
 - Fixed deleting sessions with a custom range not deleting selected one-off sessions.
 - Fixed deleting several selected occurrences of a recurring session with “All occurrences” or “This and future” deleting each session many times over, which could make the request time out.
+- Fixed a server error when creating a disabled recurring session with an invalid or missing “Recurring Ends” date.
 - Fixed the End Date and Available To validation errors saying they must be before the start date, instead of after.
 - Fixed session and ticket type queries throwing an error for the documented `'not 1'` and `['not', 1, 2]` values of `eventId`, `ownerId` and `primaryOwnerId`.
 - Fixed session and ticket type queries returning every session or ticket type when `eventId`, `ownerId` or `primaryOwnerId` was an empty array. They now return nothing.

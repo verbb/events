@@ -1058,6 +1058,15 @@ class Session extends Element implements NestedElementInterface
     // Private Methods
     // =========================================================================
 
+    /**
+     * Whether saving this session can generate its recurring occurrences: it's new, or an unpublished draft about to be
+     * applied. Occurrences are generated for disabled sessions too.
+     */
+    private function _generatesOccurrences(): bool
+    {
+        return $this->frequency->isRecurring() && (!$this->id || $this->getIsUnpublishedDraft());
+    }
+
     private function _requestModelConfig(Model $model, array $config): array
     {
         $safeAttributes = array_flip($model->safeAttributes());
@@ -1107,6 +1116,10 @@ class Session extends Element implements NestedElementInterface
         $rules = parent::defineRules();
 
         $rules[] = [['startDate', 'endDate'], 'required', 'on' => self::SCENARIO_LIVE];
+
+        // A new recurring session generates its occurrences when it's first saved, even when disabled, so it needs its
+        // dates and a valid frequency then.
+        $rules[] = [['startDate', 'endDate'], 'required', 'on' => self::SCENARIO_DEFAULT, 'when' => fn() => $this->_generatesOccurrences()];
         $rules[] = [['startDate', 'endDate'], DateTimeValidator::class];
         $rules[] = [['capacity'], 'number', 'integerOnly' => true];
         $rules[] = [['capacity'], 'validateIntegerInput', 'skipOnEmpty' => false];
@@ -1155,7 +1168,7 @@ class Session extends Element implements NestedElementInterface
                 } catch (OverflowException $e) {
                     $this->addError("frequencyData.{$this->frequency::id()}.repeatEnd", $e->getMessage());
                 }
-            }, 'on' => self::SCENARIO_LIVE,
+            }, 'on' => [self::SCENARIO_DEFAULT, self::SCENARIO_LIVE], 'when' => fn() => $this->getScenario() === self::SCENARIO_LIVE || $this->_generatesOccurrences(),
         ];
 
         $rules[] = [
