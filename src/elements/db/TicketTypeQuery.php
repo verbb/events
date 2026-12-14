@@ -181,6 +181,11 @@ class TicketTypeQuery extends ElementQuery
             throw new InvalidConfigException('Invalid ownerId param value');
         }
 
+        // An empty list of owners matches nothing, as in Craft's nested element queries.
+        if ($this->ownerId === [] || $this->primaryOwnerId === []) {
+            return false;
+        }
+
         $this->joinElementTable('events_ticket_types');
 
         $this->query->select([
@@ -299,6 +304,10 @@ class TicketTypeQuery extends ElementQuery
 
     private function _normalizeOwnerId(mixed $value): ?array
     {
+        if ($value === []) {
+            return [];
+        }
+
         if (empty($value)) {
             return null;
         }

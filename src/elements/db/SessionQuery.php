@@ -258,6 +258,11 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
             throw new InvalidConfigException('Invalid ownerId param value');
         }
 
+        // An empty list of owners matches nothing, as in Craft's nested element queries.
+        if ($this->ownerId === [] || $this->primaryOwnerId === []) {
+            return false;
+        }
+
         $this->joinElementTable('events_sessions');
 
         $this->query->select([
@@ -402,6 +407,10 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
 
     private function _normalizeOwnerId(mixed $value): ?array
     {
+        if ($value === []) {
+            return [];
+        }
+
         if (empty($value)) {
             return null;
         }
