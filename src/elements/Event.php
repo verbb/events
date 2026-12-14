@@ -1745,6 +1745,9 @@ class Event extends Element
         return Session::find()
             ->eventId($event->id)
             ->siteId($event->siteId)
+            // A revision owns revisions of its nested elements, as with Craft's Matrix entries. Reverting reads them here.
+            ->revisions($event->getIsRevision() ? null : false)
+            ->trashed($event->getIsRevision() ? null : false)
             ->orderBy(['sortOrder' => SORT_ASC]);
     }
 
@@ -1760,6 +1763,9 @@ class Event extends Element
         return TicketType::find()
             ->eventId($event->id)
             ->siteId($event->siteId)
+            // A revision owns revisions of its nested elements, as with Craft's Matrix entries. Reverting reads them here.
+            ->revisions($event->getIsRevision() ? null : false)
+            ->trashed($event->getIsRevision() ? null : false)
             ->orderBy(['sortOrder' => SORT_ASC]);
     }
 
