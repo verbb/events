@@ -173,7 +173,9 @@ class PurchasedTickets extends Component
         $purchasedTicket->cancelledReason = $reason ?: null;
         $purchasedTicket->cancelledById = Craft::$app->getUser()->getId();
 
-        if (!Craft::$app->getElements()->saveElement($purchasedTicket)) {
+        // Only the reservation changes. The ticket's fields can hold values that never passed validation, such as the
+        // attendee details typed at checkout, and those mustn't keep its seat reserved. The same goes for the saves below.
+        if (!Craft::$app->getElements()->saveElement($purchasedTicket, false)) {
             return false;
         }
 
@@ -219,7 +221,7 @@ class PurchasedTickets extends Component
             $purchasedTicket->cancelledReason = null;
             $purchasedTicket->cancelledById = null;
 
-            if (!Craft::$app->getElements()->saveElement($purchasedTicket)) {
+            if (!Craft::$app->getElements()->saveElement($purchasedTicket, false)) {
                 $transaction->rollBack();
                 $purchasedTicket->setAttributes($previous, false);
 
@@ -479,7 +481,7 @@ class PurchasedTickets extends Component
                 return false;
             }
 
-            if (!Craft::$app->getElements()->saveElement($event->purchasedTicket)) {
+            if (!Craft::$app->getElements()->saveElement($event->purchasedTicket, false)) {
                 return false;
             }
 
@@ -510,7 +512,7 @@ class PurchasedTickets extends Component
             return false;
         }
 
-        if (!Craft::$app->getElements()->saveElement($event->purchasedTicket)) {
+        if (!Craft::$app->getElements()->saveElement($event->purchasedTicket, false)) {
             return false;
         }
 

@@ -19,6 +19,7 @@
 - Fixed an error when refunding an order with a custom line item, which also left the order’s tickets uncancelled (Commerce 5.1+).
 - Fixed ticket PDFs not being attached to emails for orders whose custom line item came before their tickets (Commerce 5.1+).
 - Fixed an error in the Klaviyo Connect integration for orders with custom line items (Commerce 5.1+).
+- Fixed purchased tickets that couldn’t be cancelled, restored or checked in from their check-in link, and weren’t cancelled with their order, when an attendee detail entered at checkout wasn’t valid for its field.
 - Fixed cancelled tickets being included in ticket PDF downloads and in PDFs attached to order emails.
 - Fixed purchased tickets moved to another order in the control panel keeping the old order’s line item, which broke their download link and let a refund of the old order cancel them.
 - Fixed `checkedIn(false)` (including the GraphQL `checkedIn: false` argument) not returning purchased tickets that had never been checked in.
