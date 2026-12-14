@@ -210,6 +210,7 @@ class Events extends Plugin
             $event->rules['events/events/<eventTypeHandle:{handle}>'] = 'events/events/index';
             $event->rules['events/events/<eventType:{handle}>/new'] = 'events/events/create';
             $event->rules['events/events/<eventTypeHandle:{handle}>/<elementId:\d+><slug:(?:-[^\/]*)?>'] = 'elements/edit';
+            $event->rules['events/events/<eventTypeHandle:{handle}>/<elementId:\d+><slug:(?:-[^\/]*)?>/revisions'] = 'elements/revisions';
 
             $event->rules['events/events/<eventId:\d+>/ticket-update-status'] = 'events/events/ticket-update-status';
 
