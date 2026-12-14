@@ -843,12 +843,26 @@ class Ticket extends Purchasable
             return $this->basePriceAsCurrency;
         }
 
+        if ($attribute === 'capacity') {
+            // An unlimited capacity is stored as `PHP_INT_MAX`. Show it as the Events index does.
+            $capacity = $this->getCapacity();
+
+            return $capacity >= PHP_INT_MAX / 2 ? Craft::t('events', 'Unlimited') : (string)$capacity;
+        }
+
         if ($attribute === 'purchased') {
             return $this->getPurchasedTicketsCount();
         }
 
         if ($attribute === 'available') {
-            return $this->enabled ? $this->getRemainingSeats() : 0;
+            if (!$this->enabled) {
+                return 0;
+            }
+
+            // Remaining seats stay close to `PHP_INT_MAX` while no capacity limits the ticket.
+            $remainingSeats = $this->getRemainingSeats();
+
+            return $remainingSeats >= PHP_INT_MAX / 2 ? "\u{2014}" : (string)$remainingSeats;
         }
 
         return Element::attributeHtml($attribute);

@@ -53,6 +53,7 @@
 - Fixed ICS exports using `craft\elements\db\ElementQuery` as the location or description when the chosen field was a relation or Addresses field. They now use the related elements’ titles or the address.
 - Fixed GraphQL errors when using the `allDay` session argument, the `ticketTypeId` ticket argument, the `userId` purchased ticket argument, or the `firstName`, `lastName` and `email` purchased ticket fields.
 - Fixed GraphQL errors when querying the `allDay` event field, `quantity` ticket field or `user` purchased ticket field.
+- Fixed tickets without a capacity limit showing a very large number for Capacity and Available in an event’s Tickets field.
 - Fixed Cmd/Ctrl-clicking or middle-clicking the “New event” button on the Events index not opening a new tab.
 - Fixed an error when accessing `eventType` on a purchased ticket.
 - Fixed the `afterSaveEventType` event always reporting `isNew` as `false`.
