@@ -29,6 +29,7 @@
 - Fixed a ticket check-in or check-out that overlapped a cancellation or refund restoring the cancelled ticket and retaking its seat.
 - Fixed purchased tickets moved to another order in the control panel keeping the old order’s line item, which broke their download link and let a refund of the old order cancel them.
 - Fixed seats already sold changing when a ticket type’s Seats Per Ticket was edited, or the ticket type was permanently deleted, which could oversell an event. Purchased tickets now keep the number of seats they were sold with.
+- Fixed deleting an event type removing the event, session and ticket details of its purchased tickets. Event types with purchased tickets can no longer be deleted in the control panel.
 - Fixed duplicating a purchased ticket, or enabling a disabled one, ignoring event, session and ticket type capacity.
 - Fixed the purchased ticket edit page suggesting that disabled purchased tickets keep their seat.
 - Fixed `checkedIn(false)` (including the GraphQL `checkedIn: false` argument) not returning purchased tickets that had never been checked in.

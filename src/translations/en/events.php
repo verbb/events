@@ -338,4 +338,5 @@ return [
   'Add its details, a session for when it happens and a ticket type that sets the price.' => 'Add its details, a session for when it happens and a ticket type that sets the price.',
   'There aren’t enough remaining seats for another purchased ticket.' => 'There aren’t enough remaining seats for another purchased ticket.',
   'There aren’t enough remaining seats to enable this purchased ticket.' => 'There aren’t enough remaining seats to enable this purchased ticket.',
+  'Couldn’t delete “{name}”. Event types with purchased tickets can’t be deleted.' => 'Couldn’t delete “{name}”. Event types with purchased tickets can’t be deleted.',
 ];

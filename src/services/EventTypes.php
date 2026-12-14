@@ -462,6 +462,20 @@ class EventTypes extends Component
         }
     }
 
+    /**
+     * Returns whether any of an event type's events have purchased tickets, including disabled and cancelled ones and
+     * those for events in the trash. Purchased tickets that are in the trash themselves don't count.
+     */
+    public function hasPurchasedTickets(int $eventTypeId): bool
+    {
+        return (new Query())
+            ->from(['pt' => '{{%events_purchased_tickets}}'])
+            ->innerJoin(['el' => Table::ELEMENTS], '[[el.id]] = [[pt.id]]')
+            ->innerJoin(['e' => '{{%events_events}}'], '[[e.id]] = [[pt.eventId]]')
+            ->where(['e.typeId' => $eventTypeId, 'el.dateDeleted' => null])
+            ->exists();
+    }
+
     public function deleteEventTypeById(int $id): bool
     {
         $eventType = $this->getEventTypeById($id);

@@ -154,7 +154,20 @@ class EventTypesController extends Controller
         $this->requirePostRequest();
         $this->requireAcceptsJson();
 
-        $eventTypeId = Craft::$app->getRequest()->getRequiredParam('id');
+        $eventTypeId = (int)Craft::$app->getRequest()->getRequiredParam('id');
+        $eventType = Events::$plugin->getEventTypes()->getEventTypeById($eventTypeId);
+
+        if (!$eventType) {
+            throw new NotFoundHttpException();
+        }
+
+        // Deleting an event type permanently removes its events' details, which its purchased tickets rely on
+        if (Events::$plugin->getEventTypes()->hasPurchasedTickets($eventTypeId)) {
+            return $this->asFailure(Craft::t('events', 'Couldn’t delete “{name}”. Event types with purchased tickets can’t be deleted.', [
+                'name' => Craft::t('site', $eventType->name),
+            ]));
+        }
+
         Events::$plugin->getEventTypes()->deleteEventTypeById($eventTypeId);
 
         return $this->asSuccess();
