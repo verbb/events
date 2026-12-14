@@ -179,10 +179,11 @@
     <div class="meta">
         {{ forms.lightswitchField({
             label: 'Enabled in System' | t('events'),
-            instructions: 'Disable this purchased ticket record without cancelling the reservation. Cancelled tickets should be managed using the reservation actions above.' | t('events'),
+            instructions: 'Disabled purchased tickets don’t hold a seat, and enabling one again needs a remaining seat. To cancel a reservation, use the reservation actions above.' | t('events'),
             id: 'enabled',
             name: 'enabled',
             on: purchasedTicket.enabled,
+            errors: purchasedTicket.getErrors('enabled'),
             first: true,
         }) }}
     </div>

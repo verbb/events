@@ -7,12 +7,14 @@ use verbb\events\elements\actions\RestorePurchasedTickets;
 use verbb\events\elements\conditions\purchasedtickets\PurchasedTicketCondition;
 use verbb\events\elements\db\PurchasedTicketQuery;
 use verbb\events\helpers\ParentElements;
+use verbb\events\helpers\TicketCapacity;
 use verbb\events\records\PurchasedTicket as PurchasedTicketRecord;
 
 use Craft;
 use craft\base\Element;
 use craft\base\ElementInterface;
 use craft\db\Query;
+use craft\db\Table;
 use craft\elements\User;
 use craft\elements\actions\Delete;
 use craft\elements\actions\Duplicate;
@@ -631,6 +633,30 @@ class PurchasedTicket extends Element
         }
 
         return $eventType ? static::gqlTypeNameByContext($eventType) : 'PurchasedTicket';
+    }
+
+    public function beforeSave(bool $isNew): bool
+    {
+        // Disabled purchased tickets don't hold a seat, so a save that adds an enabled, active one (a duplicate, or
+        // enabling a disabled one) needs a seat, as restoring a cancelled purchased ticket does
+        if (!$this->propagating && $this->enabled && $this->reservationStatus === self::RESERVATION_STATUS_ACTIVE && $this->eventId) {
+            $duplicating = $isNew && $this->duplicateOf;
+            $enabling = !$isNew && $this->id && !(new Query())->select(['enabled'])->from(Table::ELEMENTS)->where(['id' => $this->id])->scalar();
+
+            if ($duplicating || $enabling) {
+                TicketCapacity::lockEvents([$this->eventId]);
+
+                if (!TicketCapacity::canRestore($this, true)) {
+                    $this->addError($enabling ? 'enabled' : 'ticketId', $enabling
+                        ? Craft::t('events', 'There aren’t enough remaining seats to enable this purchased ticket.')
+                        : Craft::t('events', 'There aren’t enough remaining seats for another purchased ticket.'));
+
+                    return false;
+                }
+            }
+        }
+
+        return parent::beforeSave($isNew);
     }
 
     public function afterSave(bool $isNew): void

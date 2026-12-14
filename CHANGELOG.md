@@ -27,6 +27,8 @@
 - Fixed cancelled tickets being included in ticket PDF downloads and in PDFs attached to order emails.
 - Fixed a ticket check-in or check-out that overlapped a cancellation or refund restoring the cancelled ticket and retaking its seat.
 - Fixed purchased tickets moved to another order in the control panel keeping the old order’s line item, which broke their download link and let a refund of the old order cancel them.
+- Fixed duplicating a purchased ticket, or enabling a disabled one, ignoring event, session and ticket type capacity.
+- Fixed the purchased ticket edit page suggesting that disabled purchased tickets keep their seat.
 - Fixed `checkedIn(false)` (including the GraphQL `checkedIn: false` argument) not returning purchased tickets that had never been checked in.
 - Fixed the Active and Cancelled status filters on the Purchased Tickets index always showing no results.
 - Fixed the control panel reporting a purchased ticket as checked out when the check-out was prevented.

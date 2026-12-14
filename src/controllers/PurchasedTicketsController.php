@@ -15,6 +15,8 @@ use yii\web\ForbiddenHttpException;
 use yii\web\NotFoundHttpException;
 use yii\web\Response;
 
+use Throwable;
+
 class PurchasedTicketsController extends Controller
 {
     // Public Methods
@@ -145,8 +147,24 @@ class PurchasedTicketsController extends Controller
 
         $purchasedTicket->setFieldValuesFromRequest('fields');
 
-        // Save it
-        if (!Craft::$app->getElements()->saveElement($purchasedTicket)) {
+        // Save it in a transaction, so a seat checked when enabling the purchased ticket stays locked until it's saved
+        $transaction = Craft::$app->getDb()->beginTransaction();
+
+        try {
+            $saved = Craft::$app->getElements()->saveElement($purchasedTicket);
+
+            if ($saved) {
+                $transaction->commit();
+            } else {
+                $transaction->rollBack();
+            }
+        } catch (Throwable $e) {
+            $transaction->rollBack();
+
+            throw $e;
+        }
+
+        if (!$saved) {
             Craft::$app->getSession()->setError(Craft::t('events', 'Couldn’t save purchased ticket.'));
 
             // Send the purchasedTicket back to the template

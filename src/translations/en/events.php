@@ -271,7 +271,7 @@ return [
   'You are about to check in to the following event:' => 'You are about to check in to the following event:',
   'You do not have permission to check in tickets.' => 'You do not have permission to check in tickets.',
   'Enabled in System' => 'Enabled in System',
-  'Disable this purchased ticket record without cancelling the reservation. Cancelled tickets should be managed using the reservation actions above.' => 'Disable this purchased ticket record without cancelling the reservation. Cancelled tickets should be managed using the reservation actions above.',
+  'Disabled purchased tickets don’t hold a seat, and enabling one again needs a remaining seat. To cancel a reservation, use the reservation actions above.' => 'Disabled purchased tickets don’t hold a seat, and enabling one again needs a remaining seat. To cancel a reservation, use the reservation actions above.',
   'No purchased ticket fields have been configured for this ticket type.' => 'No purchased ticket fields have been configured for this ticket type.',
   'Active' => 'Active',
   'Cancelled' => 'Cancelled',
@@ -336,4 +336,6 @@ return [
   'Add an email in Commerce’s settings, such as an order confirmation, and you can attach PDF tickets to it here.' => 'Add an email in Commerce’s settings, such as an order confirmation, and you can attach PDF tickets to it here.',
   'Once your first event is saved, this page becomes your list of events. Each step ticks itself off once it’s done.' => 'Once your first event is saved, this page becomes your list of events. Each step ticks itself off once it’s done.',
   'Add its details, a session for when it happens and a ticket type that sets the price.' => 'Add its details, a session for when it happens and a ticket type that sets the price.',
+  'There aren’t enough remaining seats for another purchased ticket.' => 'There aren’t enough remaining seats for another purchased ticket.',
+  'There aren’t enough remaining seats to enable this purchased ticket.' => 'There aren’t enough remaining seats to enable this purchased ticket.',
 ];

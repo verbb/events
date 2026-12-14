@@ -44,4 +44,4 @@ These apply to every event type.
 
 Admins can always do all of this. **Event Types** and **Settings** are for admins only, and only appear where Craft's `allowAdminChanges` setting is on.
 
-Deleting events, sessions and ticket types affects what customers can buy, so keep the delete permissions for the people who plan each event type. **Edit purchased tickets** can cancel tickets customers have paid for. It can also issue extra tickets, because duplicating a purchased ticket creates another valid one without a new order or a capacity check. Give it to staff who handle orders and refunds rather than everyone working on the door.
+Deleting events, sessions and ticket types affects what customers can buy, so keep the delete permissions for the people who plan each event type. **Edit purchased tickets** can cancel tickets customers have paid for. It can also issue extra tickets, because duplicating a purchased ticket creates another valid one without a new order, as long as enough seats remain. Give it to staff who handle orders and refunds rather than everyone working on the door.

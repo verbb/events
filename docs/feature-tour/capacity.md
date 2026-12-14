@@ -60,6 +60,8 @@ Use **Restore tickets** to make a cancelled reservation active again, as long as
 
 Restoring a ticket also requires enough remaining capacity. If another order has used the released seats, the reservation stays cancelled.
 
+A purchased ticket disabled with its **Enabled in System** switch doesn’t hold a seat, though its reservation stays active. Enabling it again, or duplicating an enabled active purchased ticket, needs enough remaining capacity.
+
 ### Order Status Changes
 
 When a Commerce order moves to one of the configured **Release Capacity Order Statuses** (Settings → Events → Tickets), Events automatically cancels all active purchased tickets for that order.
