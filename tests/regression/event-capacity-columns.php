@@ -6,8 +6,7 @@ use verbb\events\elements\Session;
 use verbb\events\elements\TicketType;
 
 // The Events index Capacity and Remaining columns must describe the same ticket types when one is disabled. The index
-// eager-loads ticket types and tickets for these columns, and the result must match the same cells rendered without
-// eager loading.
+// eager-loads ticket types for these columns, and the result must match the same cells rendered without eager loading.
 
 $appPath = getenv('VERBB_TEST_APP');
 $database = getenv('VERBB_TEST_DISPOSABLE_DATABASE');

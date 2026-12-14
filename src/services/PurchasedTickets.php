@@ -137,6 +137,16 @@ class PurchasedTickets extends Component
     }
 
     /**
+     * Returns the same counts as `getMemoisedCount()` for several IDs, for callers that don't have the elements.
+     *
+     * @internal
+     */
+    public function getMemoisedCounts(string $column, array $ids): array
+    {
+        return $this->_memoisedCounts($column, $ids);
+    }
+
+    /**
      * Forgets memoised purchase counts. Events calls this whenever its elements are saved, deleted or restored, and
      * before each queue job. Call it after changing purchased tickets directly in the database.
      */

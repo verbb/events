@@ -11,6 +11,7 @@ use verbb\events\elements\db\TicketQuery;
 use verbb\events\elements\db\TicketTypeQuery;
 use verbb\events\elements\traits\IntegerInputTrait;
 use verbb\events\elements\traits\PurchasedTicketTrait;
+use verbb\events\helpers\ParentElements;
 use verbb\events\helpers\TicketDescriptions;
 use verbb\events\models\EventTicketUpdate;
 use verbb\events\models\EventType;
@@ -221,7 +222,6 @@ class Event extends Element
             // Include disabled ticket types, as the tickets (and these columns outside the index) do, so Capacity and
             // Remaining count the same ticket types.
             $elementQuery->andWith(['ticketTypes', ['status' => null]]);
-            $elementQuery->andWith('tickets');
         } else {
             parent::prepElementQueryForTableAttribute($elementQuery, $attribute);
         }
@@ -434,6 +434,7 @@ class Event extends Element
     private ?TicketTypeCollection $_ticketTypes = null;
     private ?NestedElementManager $_ticketTypeManager = null;
     private ?TicketCollection $_tickets = null;
+    private ?array $_ticketTypeRemainingSeats = null;
     private ?NestedElementManager $_ticketManager = null;
 
 
@@ -1586,7 +1587,6 @@ class Event extends Element
     private function getAggregatedTicketsRemaining(): ?int
     {
         $sum = 0;
-        $tickets = $this->getTickets(true);
 
         foreach ($this->getSessions(true) as $session) {
             $sessionRemaining = $session->getRemainingSeatsCount();
@@ -1597,14 +1597,12 @@ class Event extends Element
                 continue;
             }
 
-            foreach ($tickets->filter(fn(Ticket $ticket) => $ticket->sessionId === $session->id) as $ticket) {
-                $cap = $ticket->getCapacity();
-
-                if ($cap >= PHP_INT_MAX / 2) {
+            foreach ($this->_getTicketTypeRemainingSeats()[$session->id] ?? [] as $remaining) {
+                if ($remaining === null) {
                     return null;
                 }
 
-                $sum += $ticket->getRemainingSeats();
+                $sum += $remaining;
             }
         }
 
@@ -1640,6 +1638,55 @@ class Event extends Element
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Returns the seats each ticket has left of its ticket type's capacity, or `null` when that's unlimited, by session.
+     * An event can have thousands of tickets, so this reads rows for the whole query result and creates no tickets.
+     */
+    private function _getTicketTypeRemainingSeats(): array
+    {
+        if ($this->_ticketTypeRemainingSeats !== null) {
+            return $this->_ticketTypeRemainingSeats;
+        }
+
+        $events = [$this->id => $this];
+
+        foreach ($this->elementQueryResult ?? [] as $event) {
+            if ($event instanceof self && $event->siteId === $this->siteId && $event->capacity === null) {
+                $events[$event->id] ??= $event;
+            }
+        }
+
+        $rows = Ticket::find()
+            ->select(['elements.id', 'events_tickets.eventId', 'events_tickets.sessionId', 'events_tickets.typeId'])
+            ->eventId(array_keys($events))
+            ->siteId($this->siteId)
+            ->status(null)
+            ->asArray()
+            ->all();
+
+        // Tickets use their type in any status, so don't rely on the types loaded for the event.
+        $ticketTypes = ParentElements::load([TicketType::class => array_column($rows, 'typeId')])[TicketType::class];
+        $counts = Events::$plugin->getPurchasedTickets()->getMemoisedCounts('ticketId', array_column($rows, 'id'));
+
+        foreach ($events as $event) {
+            $event->_ticketTypeRemainingSeats = [];
+        }
+
+        foreach ($rows as $row) {
+            $ticketType = $ticketTypes[$row['typeId']] ?? null;
+            $remaining = null;
+
+            if ($ticketType?->capacity !== null) {
+                $purchased = ($counts[$row['id']] ?? 0) * max(1, $ticketType->seatsPerTicket);
+                $remaining = max(0, $ticketType->capacity - $purchased);
+            }
+
+            $events[$row['eventId']]->_ticketTypeRemainingSeats[$row['sessionId']][] = $remaining;
+        }
+
+        return $this->_ticketTypeRemainingSeats;
+    }
 
     private function _shouldSaveRevision(): bool
     {
