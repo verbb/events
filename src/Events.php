@@ -531,7 +531,11 @@ class Events extends Plugin
                 'action' => function(): int {
                     $controller = Craft::$app->controller;
 
-                    return $controller->resaveElements(Ticket::class);
+                    // Skip tickets whose event is in the trash or gone. They're kept so a restored event gets them
+                    // back, but `Ticket::init()` disables them while the event is missing, and saving would store that.
+                    return $controller->resaveElements(Ticket::class, [
+                        'hasEvent' => ['status' => null, 'site' => '*'],
+                    ]);
                 },
                 'options' => [],
                 'helpSummary' => 'Re-saves Events tickets.',

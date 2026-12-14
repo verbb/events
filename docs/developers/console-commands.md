@@ -81,7 +81,7 @@ php craft resave/events-ticket-types
 ::: reference
 ### `resave/events-tickets`
 
-Re-saves tickets, such as after changing the ticket SKU format.
+Re-saves tickets, such as after changing the ticket SKU format. Tickets of events in the trash are skipped, and are re-saved normally once their event is restored.
 
 ```shell
 php craft resave/events-tickets
