@@ -535,6 +535,34 @@ class PurchasedTicket extends Element
         $this->_customer = $customer;
     }
 
+    /**
+     * The ticket holder's first name, from the customer's account or else the order's billing or shipping address.
+     */
+    public function getFirstName(): ?string
+    {
+        return $this->_getCustomerFirstName();
+    }
+
+    /**
+     * The ticket holder's last name, from the customer's account or else the order's billing or shipping address.
+     */
+    public function getLastName(): ?string
+    {
+        return $this->_getCustomerLastName();
+    }
+
+    /**
+     * The ticket holder's email, from the customer's account or else the order.
+     */
+    public function getEmail(): ?string
+    {
+        if ($customer = $this->getCustomer()) {
+            return $customer->email;
+        }
+
+        return $this->getOrder()?->email;
+    }
+
     public function getEventType()
     {
         $event = $this->getEvent();

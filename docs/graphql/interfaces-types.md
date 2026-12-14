@@ -318,11 +318,27 @@ The date and time the ticket holder checked in. This is `null` until they check 
 :::
 
 ::: reference
+### `email`
+
+**Type:** `String`
+
+The ticket holder’s email, from their account or, for a guest, the order.
+:::
+
+::: reference
 ### `event`
 
 **Type:** `EventInterface`
 
 The event the ticket was bought for. This is `null` when the schema can’t read it.
+:::
+
+::: reference
+### `firstName`
+
+**Type:** `String`
+
+The ticket holder’s first name, from their account or else the order’s billing or shipping address. This is `null` when neither has one.
 :::
 
 ::: reference
@@ -339,6 +355,14 @@ Whether the reservation is active, meaning it holds a place at the event.
 **Type:** `Boolean`
 
 Whether the reservation has been cancelled.
+:::
+
+::: reference
+### `lastName`
+
+**Type:** `String`
+
+The ticket holder’s last name, from their account or else the order’s billing or shipping address. This is `null` when neither has one.
 :::
 
 ::: reference

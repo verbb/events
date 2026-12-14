@@ -29,6 +29,12 @@ class EventType extends Element
     {
         $fieldName = $resolveInfo->fieldName;
 
+        // Deprecated. Events have had no all-day setting since sessions were introduced. A custom field with the
+        // same handle replaces the deprecated definition, so it still resolves normally.
+        if ($fieldName === 'allDay' && $resolveInfo->fieldDefinition->isDeprecated()) {
+            return null;
+        }
+
         return match ($fieldName) {
             'eventTypeHandle' => $source->getType()->handle,
             'eventTypeId' => $source->getType()->id,

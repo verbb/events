@@ -341,7 +341,7 @@ class PurchasedTicketQuery extends ElementQuery
 
         if ($this->customerId) {
             $this->subQuery->innerJoin(CommerceTable::ORDERS . ' orders', '[[orders.id]] = [[events_purchased_tickets.orderId]]');
-            $this->subQuery->andWhere(['=', '[[orders.customerId]]', $this->customerId]);
+            $this->subQuery->andWhere(Db::parseParam('orders.customerId', $this->customerId));
             $this->subQuery->andWhere(['=', '[[orders.isCompleted]]', true]);
         }
 

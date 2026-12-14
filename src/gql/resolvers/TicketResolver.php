@@ -28,6 +28,11 @@ class TicketResolver extends ElementResolver
         }
 
         foreach ($arguments as $key => $value) {
+            // The schema names the ticket type filter `ticketTypeId`, as purchased tickets do.
+            if ($key === 'ticketTypeId') {
+                $key = 'typeId';
+            }
+
             $query->$key($value);
         }
 

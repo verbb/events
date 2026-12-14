@@ -29,6 +29,12 @@ class PurchasedTicketType extends Element
 
     protected function resolve(mixed $source, array $arguments, mixed $context, ResolveInfo $resolveInfo): mixed
     {
+        // Deprecated, and never backed by a property. A custom field with the same handle replaces the deprecated
+        // definition, so it still resolves normally.
+        if ($resolveInfo->fieldName === 'user' && $resolveInfo->fieldDefinition->isDeprecated()) {
+            return null;
+        }
+
         if (in_array($resolveInfo->fieldName, ['event', 'session', 'ticketType', 'ticket'], true)) {
             return GqlRelations::visible($source->{$resolveInfo->fieldName});
         }

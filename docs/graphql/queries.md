@@ -150,6 +150,7 @@ Along with Craft’s element query arguments and an argument for each custom fie
 
 | Argument | Type | Description |
 | --- | --- | --- |
+| `allDay` | `Boolean` | Narrows the results to all-day sessions, or with `false`, to sessions with a start and end time. |
 | `capacity` | `[QueryArgument]` | Narrows the results by the session’s shared capacity. |
 | `endDate` | `DateTime` | Narrows the results by the session’s end date. |
 | `eventId` | `[QueryArgument]` | Narrows the results to sessions of the events with these IDs. |
@@ -340,6 +341,7 @@ Along with Craft’s element query arguments, it accepts the following arguments
 | `price` | `Float` | Narrows the results by the ticket’s price. |
 | `sessionId` | `[QueryArgument]` | Narrows the results to tickets for the sessions with these IDs. |
 | `sku` | `String` | Narrows the results by the ticket’s SKU. |
+| `ticketTypeId` | `[QueryArgument]` | Narrows the results to tickets of the ticket types with these IDs. |
 
 ```graphql
 {
@@ -442,6 +444,7 @@ Along with Craft’s element query arguments, it accepts the following arguments
 | `sessionId` | `[QueryArgument]` | Narrows the results to purchased tickets for the sessions with these IDs. |
 | `ticketId` | `[QueryArgument]` | Narrows the results to purchased tickets bought from the tickets with these IDs. |
 | `ticketTypeId` | `[QueryArgument]` | Narrows the results to purchased tickets of the ticket types with these IDs. |
+| `userId` | `[QueryArgument]` | Narrows the results to purchased tickets from orders placed by the customers with these user IDs. |
 
 ```graphql
 {

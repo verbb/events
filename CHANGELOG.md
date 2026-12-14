@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+- Added the `allDay` session query param.
+- Added `verbb\events\elements\PurchasedTicket::getFirstName()`, `getLastName()` and `getEmail()`, so purchased tickets have `firstName`, `lastName` and `email`.
+
 ### Changed
 - Improved the performance of upgrading from Events 2 on sites with many purchased tickets.
 
@@ -25,7 +29,12 @@
 - Fixed ticket updates staying queued forever when their event was deleted before the queue ran them, or when the update’s job was lost. Applying ticket updates again now queues a new update.
 - Fixed tickets never being generated for event types that aren’t enabled for the primary site.
 - Fixed `resave/events-tickets` failing for tickets of events in the trash. These tickets are now skipped until their event is restored.
+- Fixed GraphQL errors when using the `allDay` session argument, the `ticketTypeId` ticket argument, the `userId` purchased ticket argument, or the `firstName`, `lastName` and `email` purchased ticket fields.
+- Fixed GraphQL errors when querying the `allDay` event field, `quantity` ticket field or `user` purchased ticket field.
 - Fixed Klaviyo Connect order events losing line item IDs, options and pricing details for tickets.
+
+### Deprecated
+- Deprecated the `allDay` event, `quantity` ticket and `user` purchased ticket GraphQL fields, which always return `null`.
 
 ## 3.4.0 - 2026-12-02
 

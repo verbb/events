@@ -39,6 +39,7 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
     public mixed $startDate = null;
     public mixed $endDate = null;
     public mixed $capacity = null;
+    public ?bool $allDay = null;
     public mixed $groupUid = null;
     public ?bool $isRecurring = null;
 
@@ -195,6 +196,13 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
     public function capacity(mixed $value): static
     {
         $this->capacity = $value;
+
+        return $this;
+    }
+
+    public function allDay(?bool $value): static
+    {
+        $this->allDay = $value;
 
         return $this;
     }

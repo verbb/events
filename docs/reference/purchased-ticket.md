@@ -93,6 +93,30 @@ The Commerce line item in the order where the ticket was originally purchased fr
 The ID of the line item where the ticket was originally purchased from.
 :::
 
+::: reference
+### `firstName`
+
+**Type:** `string|null`
+
+The ticket holder’s first name, from the customer’s account or else the order’s billing or shipping address.
+:::
+
+::: reference
+### `lastName`
+
+**Type:** `string|null`
+
+The ticket holder’s last name, from the customer’s account or else the order’s billing or shipping address.
+:::
+
+::: reference
+### `email`
+
+**Type:** `string|null`
+
+The ticket holder’s email, from the customer’s account or else the order.
+:::
+
 <span id="eventtype"></span>
 
 ::: reference

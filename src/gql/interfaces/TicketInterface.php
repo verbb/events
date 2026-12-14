@@ -74,6 +74,7 @@ class TicketInterface extends Element
                 'name' => 'quantity',
                 'type' => Type::int(),
                 'description' => 'The ticket‘s quantity.',
+                'deprecationReason' => 'Tickets don’t have a quantity. Use the ticket type’s `capacity` instead. Always returns null.',
             ],
             'sku' => [
                 'name' => 'sku',

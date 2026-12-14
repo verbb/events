@@ -38,6 +38,11 @@ class PurchasedTicketResolver extends ElementResolver
         }
 
         foreach ($arguments as $key => $value) {
+            // The schema's `userId` is the customer that placed the ticket's order.
+            if ($key === 'userId') {
+                $key = 'customerId';
+            }
+
             $query->$key($value);
         }
 

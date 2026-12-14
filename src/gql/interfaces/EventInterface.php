@@ -92,6 +92,7 @@ class EventInterface extends Element
                 'name' => 'allDay',
                 'type' => Type::boolean(),
                 'description' => 'Whether the event is an all-day event.',
+                'deprecationReason' => 'Events don’t have an all-day setting. Use each session’s `allDay` instead. Always returns null.',
             ],
             'capacity' => [
                 'name' => 'capacity',

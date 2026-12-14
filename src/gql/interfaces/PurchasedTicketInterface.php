@@ -74,6 +74,7 @@ class PurchasedTicketInterface extends Element
                 'name' => 'user',
                 'type' => Type::string(),
                 'description' => 'The user who purchased the ticket.',
+                'deprecationReason' => 'Use `email`, `firstName` and `lastName` instead. Always returns null.',
             ],
             'firstName' => [
                 'name' => 'firstName',

@@ -49,6 +49,28 @@ This example assumes an `event` variable, such as on an event’s template.
 Session queries support the following parameters.
 
 ::: reference
+### `allDay`
+
+Narrows the query results based on whether the sessions are all-day sessions. Pass `false` for sessions with a start and end time.
+
+::: code
+```twig Twig
+{# Fetch all-day sessions #}
+{% set sessions = craft.events.sessions()
+    .allDay(true)
+    .all() %}
+```
+
+```php PHP
+// Fetch all-day sessions
+$sessions = \verbb\events\elements\Session::find()
+    ->allDay(true)
+    ->all();
+```
+:::
+:::
+
+::: reference
 ### `allowOwnerDrafts`
 
 Narrows the query results based on whether the sessions’ events can be drafts. Pass `false` to exclude sessions that belong to event drafts.
