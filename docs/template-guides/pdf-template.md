@@ -199,10 +199,10 @@ Below we've prepared a ready-to-go template, complete with provided CSS to get y
             <span id="title" class="value">{{ ticket.event.title }}</span>
 
             <span class="label">DATE AND TIME</span>
-            <span class="value">{{ ticket.event.startDate | date("M j, Y \\a\\t g:i A") }}</span>
+            <span class="value">{{ ticket.session.startDate | date("M j, Y \\a\\t g:i A") }}</span>
 
             <span class="label">to</span>
-            <span class="value">{{ ticket.event.endDate | date("M j, Y \\a\\t g:i A") }}</span>
+            <span class="value">{{ ticket.session.endDate | date("M j, Y \\a\\t g:i A") }}</span>
         </div>
 
         <div id="stub-info">
