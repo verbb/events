@@ -32,6 +32,7 @@
 - Fixed monthly recurring sessions starting on the 29th, 30th or 31st, or on a fifth weekday, being created in the following month. Shorter months now use their last day or last weekday.
 - Fixed weekly and monthly recurring sessions ending an hour early or late when the first session spans a daylight saving change.
 - Fixed ICS exports writing session times without a time zone, which showed them at the wrong time in calendars set to a different time zone. Times are now exported in UTC, so the Forced ICS Event Timezone setting only applies to custom exports that use `getIcsEvent()`.
+- Fixed ICS exports using `craft\elements\db\ElementQuery` as the location or description when the chosen field was a relation or Addresses field. They now use the related elements’ titles or the address.
 - Fixed GraphQL errors when using the `allDay` session argument, the `ticketTypeId` ticket argument, the `userId` purchased ticket argument, or the `firstName`, `lastName` and `email` purchased ticket fields.
 - Fixed GraphQL errors when querying the `allDay` event field, `quantity` ticket field or `user` purchased ticket field.
 - Fixed Klaviyo Connect order events losing line item IDs, options and pricing details for tickets.

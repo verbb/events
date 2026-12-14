@@ -12,6 +12,8 @@ Set the field to be used for event description when exporting ICS file.
 **ICS Location Field**
 Set the field to be used for event location when exporting ICS file.
 
+For relation fields, such as an Entries field for a venue, the export uses the titles of the related elements. For an Addresses field, it uses each address’s lines.
+
 ## Single Event
 Use `{{ event.getIcsUrl() }}` to generate the URL for a single event, as an ICS file. Use this URL to either download ICS files on-demand, or subscribing to them. See [Event](docs:reference/event).
 

@@ -4,9 +4,16 @@ namespace verbb\events\services;
 use verbb\events\elements\Event;
 use verbb\events\elements\Session;
 
+use craft\base\ElementInterface;
+use craft\elements\Address;
+use craft\elements\db\ElementQueryInterface;
+
 use yii\base\Component;
 
 use DateTimeZone;
+use Stringable;
+
+use Twig\Markup;
 
 use Jsvrcek\ICS\Model\Calendar;
 use Jsvrcek\ICS\Model\CalendarEvent;
@@ -104,17 +111,76 @@ class Ics extends Component
             ->setUid($element->uid);
 
         if ($descriptionFieldHandle && isset($event->{$descriptionFieldHandle})) {
-            $icsEvent->setDescription($event->{$descriptionFieldHandle});
+            $description = $this->_getFieldText($event->{$descriptionFieldHandle});
+
+            if ($description !== '') {
+                $icsEvent->setDescription($description);
+            }
         }
 
         if ($locationFieldHandle && isset($event->{$locationFieldHandle})) {
-            $location = new Location();
-            $location->setName($event->{$locationFieldHandle});
+            $locationName = $this->_getFieldText($event->{$locationFieldHandle});
 
-            $icsEvent->addLocation($location);
+            if ($locationName !== '') {
+                $location = new Location();
+                $location->setName($locationName);
+
+                $icsEvent->addLocation($location);
+            }
         }
 
         return $icsEvent;
+    }
+
+
+    // Private Methods
+    // =========================================================================
+
+    private function _getFieldText(mixed $value): string
+    {
+        // Relation and Addresses fields hold element queries (or eager-loaded collections), which would otherwise
+        // export their class name, so use the related elements' text instead
+        if ($value instanceof ElementQueryInterface) {
+            $value = $value->all();
+        }
+
+        if ($value instanceof Address) {
+            return implode(', ', array_filter([
+                $value->organization,
+                $value->addressLine1,
+                $value->addressLine2,
+                $value->locality,
+                $value->administrativeArea,
+                $value->postalCode,
+                $value->countryCode,
+            ]));
+        }
+
+        if ($value instanceof ElementInterface) {
+            return trim((string)$value);
+        }
+
+        // Rich text field data (such as CKEditor's) is HTML markup that's also iterable by content chunk, so use it whole
+        if ($value instanceof Markup) {
+            return trim((string)$value);
+        }
+
+        // Arrays and eager-loaded collections of related elements
+        if (is_iterable($value)) {
+            $values = [];
+
+            foreach ($value as $item) {
+                $values[] = $this->_getFieldText($item);
+            }
+
+            return implode(', ', array_filter($values, fn($text) => $text !== ''));
+        }
+
+        if (is_scalar($value) || $value instanceof Stringable) {
+            return trim((string)$value);
+        }
+
+        return '';
     }
 
 }
