@@ -93,7 +93,9 @@ Commerce order status handles that should cancel purchased tickets for an order,
 
 **Type:** `int` · **Default:** `30`
 
-Number of days to retain soft-deleted purchased tickets before Craft’s garbage collection permanently deletes them. Defaults to `30`. Set to `0` to disable automatic purging.
+Number of days before garbage collection permanently deletes purchased tickets in the trash. Defaults to `30`. Set to `0` to leave it to Craft.
+
+Craft’s [softDeleteDuration](https://craftcms.com/docs/5.x/reference/config/general.html#softdeleteduration) config setting also applies to purchased tickets, and is 30 days by default. They’re deleted at whichever limit comes first, so this setting can remove them sooner but can’t keep them longer. To keep them longer, raise `softDeleteDuration` too, which affects every element on your site.
 :::
 
 

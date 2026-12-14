@@ -306,7 +306,7 @@ return [
   '{active} ({cancelled} cancelled)' => '{active} ({cancelled} cancelled)',
   'Release Capacity Order Statuses' => 'Release Capacity Order Statuses',
   'Trashed Purchased Ticket Retention' => 'Trashed Purchased Ticket Retention',
-  'The number of days to keep soft-deleted purchased tickets before they are permanently deleted during garbage collection. Set to `0` to disable automatic purging.' => 'The number of days to keep soft-deleted purchased tickets before they are permanently deleted during garbage collection. Set to `0` to disable automatic purging.',
+  'The number of days before garbage collection permanently deletes purchased tickets in the trash. Craft’s `softDeleteDuration` setting deletes them too, so a higher number here won’t keep them longer than that. Set to `0` to only use Craft’s setting.' => 'The number of days before garbage collection permanently deletes purchased tickets in the trash. Craft’s `softDeleteDuration` setting deletes them too, so a higher number here won’t keep them longer than that. Set to `0` to only use Craft’s setting.',
   'When an order moves to one of these Commerce order status handles, its purchased tickets will be cancelled so event capacity is restored. Separate multiple handles with commas.' => 'When an order moves to one of these Commerce order status handles, its purchased tickets will be cancelled so event capacity is restored. Separate multiple handles with commas.',
   '[Guest]' => '[Guest]',
   '{diff1}, {diff2} and {diff3}' => '{diff1}, {diff2} and {diff3}',

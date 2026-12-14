@@ -53,7 +53,7 @@
 
 {{ forms.textField({
     label: 'Trashed Purchased Ticket Retention' | t('events'),
-    instructions: 'The number of days to keep soft-deleted purchased tickets before they are permanently deleted during garbage collection. Set to `0` to disable automatic purging.' | t('events'),
+    instructions: 'The number of days before garbage collection permanently deletes purchased tickets in the trash. Craft’s `softDeleteDuration` setting deletes them too, so a higher number here won’t keep them longer than that. Set to `0` to only use Craft’s setting.' | t('events'),
     id: 'purchasedTicketTrashRetentionDays',
     name: 'purchasedTicketTrashRetentionDays',
     value: settings.purchasedTicketTrashRetentionDays,

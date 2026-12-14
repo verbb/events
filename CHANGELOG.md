@@ -33,6 +33,7 @@
 - Fixed “Delete event for this site” overwriting the event’s content for that site with another site’s content. The action is no longer available.
 - Fixed resaving purchased tickets clearing their custom field values when their ticket type was in the trash or not available on the primary site.
 - Fixed purchased tickets not receiving their ticket type’s custom field values. Line item options still replace them.
+- Fixed the Trashed Purchased Ticket Retention setting’s description, which said it could keep purchased tickets for longer than Craft’s `softDeleteDuration` config setting.
 - Fixed the “View all revisions” link on an event’s edit page returning a 404.
 - Fixed tickets keeping their old price in Commerce after their ticket type’s price changed, which made catalog pricing rules and the `price` ticket query param use the old price.
 - Fixed an error when adding tickets to a cart on a site that uses a non-primary Craft Commerce store, and tickets using the primary store’s catalog pricing on those sites.
