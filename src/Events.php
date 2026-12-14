@@ -96,7 +96,7 @@ class Events extends Plugin
 
     public bool $hasCpSection = true;
     public bool $hasCpSettings = true;
-    public string $schemaVersion = '1.2.2';
+    public string $schemaVersion = '1.2.3';
     public string $minVersionRequired = '1.4.20';
 
 

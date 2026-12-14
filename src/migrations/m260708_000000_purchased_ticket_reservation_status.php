@@ -92,7 +92,8 @@ class m260708_000000_purchased_ticket_reservation_status extends Migration
         $elementsService = Craft::$app->getElements();
 
         foreach ($rows as $row) {
-            $purchasedTicket = $elementsService->getElementById($row['id'], PurchasedTicket::class);
+            // `getElementById()` leaves trashed elements out unless asked for them
+            $purchasedTicket = $elementsService->getElementById($row['id'], PurchasedTicket::class, null, ['trashed' => true]);
 
             if ($purchasedTicket?->dateDeleted) {
                 $elementsService->restoreElement($purchasedTicket);
