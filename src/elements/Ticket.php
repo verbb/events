@@ -549,7 +549,10 @@ class Ticket extends Purchasable
         if (($order = $lineItem->getOrder()) && !$order->isCompleted) {
             $stock = $this->getStock();
 
-            if (!$this->getIsOutOfStockPurchasingAllowed() && $this->inventoryTracked && $stock > 0 && $lineItem->qty > $stock) {
+            // Commerce 5.3 added out-of-stock purchasing. Earlier releases never allow it.
+            $outOfStockAllowed = method_exists($this, 'getIsOutOfStockPurchasingAllowed') && $this->getIsOutOfStockPurchasingAllowed();
+
+            if (!$outOfStockAllowed && $this->inventoryTracked && $stock > 0 && $lineItem->qty > $stock) {
                 $order->addNotice(new OrderNotice([
                     'type' => 'lineItemMaxStockReached',
                     'attribute' => "lineItems.$lineItem->id.qty",

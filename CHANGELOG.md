@@ -17,6 +17,7 @@
 - Fixed purchased tickets that were in the trash when upgrading to 3.1.5 or later staying in the trash, where garbage collection would permanently delete them. They’re now restored as cancelled purchased tickets, including on sites that have already upgraded.
 - Fixed reverting an event to an earlier revision trashing the sessions and ticket types in that revision.
 - Fixed tickets keeping their old price in Commerce after their ticket type’s price changed, which made catalog pricing rules and the `price` ticket query param use the old price.
+- Fixed an error when adding tickets to a cart, and when updating Events, on Craft Commerce 5.0–5.2.
 - Fixed Klaviyo Connect order events losing line item IDs, options and pricing details for tickets.
 
 ## 3.4.0 - 2026-12-02

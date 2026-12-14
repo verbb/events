@@ -184,7 +184,12 @@ final class TicketPurchasableStoreSync
         }
 
         $record->inventoryTracked = Ticket::hasInventory() ? $ticket->inventoryTracked : false;
-        $record->allowOutOfStockPurchases = $ticket->allowOutOfStockPurchases;
+
+        // Commerce 5.3 added out-of-stock purchasing, so older stores have no column for it.
+        if ($record->hasAttribute('allowOutOfStockPurchases')) {
+            $record->allowOutOfStockPurchases = $ticket->allowOutOfStockPurchases;
+        }
+
         $record->minQty = $ticket->minQty;
         $record->maxQty = $ticket->maxQty;
         $record->promotable = $ticket->promotable;
@@ -203,7 +208,12 @@ final class TicketPurchasableStoreSync
         $record->basePromotionalPrice = null;
         $record->stock = null;
         $record->inventoryTracked = Ticket::hasInventory();
-        $record->allowOutOfStockPurchases = false;
+
+        // Commerce 5.3 added out-of-stock purchasing, so older stores have no column for it.
+        if ($record->hasAttribute('allowOutOfStockPurchases')) {
+            $record->allowOutOfStockPurchases = false;
+        }
+
         $record->minQty = $ticketData['minQty'] !== null ? (int)$ticketData['minQty'] : null;
         $record->maxQty = $ticketData['maxQty'] !== null ? (int)$ticketData['maxQty'] : null;
         $record->promotable = (bool)($ticketData['promotable'] ?? true);
