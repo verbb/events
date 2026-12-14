@@ -15,6 +15,7 @@ use verbb\events\records\Ticket as TicketRecord;
 
 use Craft;
 use craft\base\Element;
+use craft\db\Query;
 use craft\helpers\ArrayHelper;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Html;
@@ -23,6 +24,7 @@ use craft\helpers\StringHelper;
 use craft\commerce\Plugin as Commerce;
 use craft\commerce\base\Purchasable;
 use craft\commerce\behaviors\CurrencyAttributeBehavior;
+use craft\commerce\db\Table as CommerceTable;
 use craft\commerce\elements\Order;
 use craft\commerce\models\LineItem;
 use craft\commerce\models\OrderNotice;
@@ -158,6 +160,7 @@ class Ticket extends Purchasable
     public ?int $sessionId = null;
     public ?int $typeId = null;
 
+    private float|false|null $_catalogBasePrice = null;
     private ?Event $_event = null;
     private ?Session $_session = null;
     private ?TicketType $_type = null;
@@ -426,7 +429,18 @@ class Ticket extends Purchasable
 
     public function getPrice(): float
     {
-        return $this->getBasePrice();
+        $price = $this->getBasePrice();
+        $catalogPrice = parent::getPrice();
+
+        // Commerce works out catalog prices, including regular-price catalog pricing rules, from its stored copy of the
+        // ticket type's price, then regenerates them in a queue job after that copy changes. Only use a catalog price
+        // that differs from the ticket type price once Commerce has regenerated them from the current ticket type price,
+        // so an outdated copy, or catalog prices still waiting for that job, can't bring back an old price.
+        if ($catalogPrice === null || round($catalogPrice, 4) === round($price, 4) || !$this->_hasCurrentCatalogPrices($price)) {
+            return $price;
+        }
+
+        return $catalogPrice;
     }
 
     public function getStock(): int
@@ -504,6 +518,32 @@ class Ticket extends Purchasable
         }
 
         return max(0, (int)$event->capacity - $event->getPurchasedSeatsCount());
+    }
+
+    private function _hasCurrentCatalogPrices(float $price): bool
+    {
+        if (!$this->id) {
+            return false;
+        }
+
+        // Commerce regenerates a purchasable's catalog prices together, starting from a base price row copied from its
+        // stored price. When that row matches the ticket type price, the rule prices were worked out from it too.
+        if ($this->_catalogBasePrice === null) {
+            $basePrice = (new Query())
+                ->select(['price'])
+                ->from([CommerceTable::CATALOG_PRICING])
+                ->where([
+                    'purchasableId' => $this->id,
+                    'storeId' => $this->getStoreId(),
+                    'catalogPricingRuleId' => null,
+                    'isPromotionalPrice' => false,
+                ])
+                ->scalar();
+
+            $this->_catalogBasePrice = $basePrice === false || $basePrice === null ? false : (float)$basePrice;
+        }
+
+        return $this->_catalogBasePrice !== false && round($this->_catalogBasePrice, 4) === round($price, 4);
     }
 
     public function getIsShippable(): bool
