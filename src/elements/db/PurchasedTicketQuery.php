@@ -363,6 +363,23 @@ class PurchasedTicketQuery extends ElementQuery
         return Craft::$app->getFields()->getLayoutsByType(TicketType::class);
     }
 
+    protected function statusCondition(string $status): mixed
+    {
+        // Match the reservation statuses `PurchasedTicket::getStatus()` reports and the CP status menu offers. A cancelled
+        // ticket shows as cancelled whether or not it's enabled, and only enabled, uncancelled tickets show as active.
+        return match ($status) {
+            PurchasedTicket::RESERVATION_STATUS_ACTIVE => [
+                'and',
+                parent::statusCondition(PurchasedTicket::STATUS_ENABLED),
+                ['not', ['events_purchased_tickets.reservationStatus' => PurchasedTicket::RESERVATION_STATUS_CANCELLED]],
+            ],
+            PurchasedTicket::RESERVATION_STATUS_CANCELLED => [
+                'events_purchased_tickets.reservationStatus' => PurchasedTicket::RESERVATION_STATUS_CANCELLED,
+            ],
+            default => parent::statusCondition($status),
+        };
+    }
+
 
     // Private Methods
     // =========================================================================
