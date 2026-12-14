@@ -62,7 +62,15 @@ class Tickets extends Component
                 return;
             }
 
-            $purchasedTickets = PurchasedTicket::find()->orderId($order->id)->all();
+            // Cancelled tickets can't be checked in, so they aren't issued
+            $purchasedTickets = PurchasedTicket::find()
+                ->orderId($order->id)
+                ->reservationStatus(PurchasedTicket::RESERVATION_STATUS_ACTIVE)
+                ->all();
+
+            if (!$purchasedTickets) {
+                return;
+            }
 
             // Generate the PDF for the order
             $pdf = Events::$plugin->getPdf()->renderPdf($purchasedTickets, $order);

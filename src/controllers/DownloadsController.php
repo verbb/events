@@ -74,8 +74,10 @@ class DownloadsController extends Controller
             }
         }
 
+        // Cancelled tickets can't be checked in, so they aren't issued
         $query = PurchasedTicket::find()
-            ->orderId($order->id);
+            ->orderId($order->id)
+            ->reservationStatus(PurchasedTicket::RESERVATION_STATUS_ACTIVE);
 
         if ($ticketId !== null) {
             $query->id($ticketId);
