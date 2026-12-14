@@ -12,6 +12,7 @@ use verbb\events\records\PurchasedTicket as PurchasedTicketRecord;
 use Craft;
 use craft\base\Element;
 use craft\base\ElementInterface;
+use craft\db\Query;
 use craft\elements\User;
 use craft\elements\actions\Delete;
 use craft\elements\actions\Duplicate;
@@ -598,19 +599,26 @@ class PurchasedTicket extends Element
 
     public function getGqlTypeName(): string
     {
-        $event = $this->getEvent();
-
-        if (!$event) {
-            return 'PurchasedTicket';
-        }
+        $eventType = null;
 
         try {
-            $eventType = $event->getType();
+            $eventType = $this->getEvent()?->getType();
         } catch (Exception) {
-            return 'PurchasedTicket';
         }
 
-        return static::gqlTypeNameByContext($eventType);
+        // A trashed event, or one that isn't on this site, doesn't load, but its purchased tickets still belong to its
+        // event type, which is what GraphQL types are registered for
+        if (!$eventType && $this->eventId) {
+            $typeId = (new Query())
+                ->select(['typeId'])
+                ->from('{{%events_events}}')
+                ->where(['id' => $this->eventId])
+                ->scalar();
+
+            $eventType = $typeId ? Events::$plugin->getEventTypes()->getEventTypeById((int)$typeId) : null;
+        }
+
+        return $eventType ? static::gqlTypeNameByContext($eventType) : 'PurchasedTicket';
     }
 
     public function afterSave(bool $isNew): void
