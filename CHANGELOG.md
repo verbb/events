@@ -26,6 +26,7 @@
 - Fixed an error when adding tickets to a cart on a site that uses a non-primary Craft Commerce store, and tickets using the primary store’s catalog pricing on those sites.
 - Fixed Craft Commerce catalog pricing rules that set the regular price (not a promotional price) having no effect on ticket prices. Existing rules that cover tickets, including rules with no product condition, now change ticket prices.
 - Fixed saving a ticket type from a site whose Craft Commerce store uses a currency with a different number of decimals (such as JPY) rounding and changing its price for every store.
+- Fixed Settings › Emails only listing the primary store’s Commerce emails on multi-store installs.
 - Fixed session titles only updating on the site the session was saved in, leaving other sites (and their ticket line item descriptions) with outdated dates.
 - Fixed an error when adding tickets to a cart, and when updating Events, on Craft Commerce 5.0–5.2.
 - Fixed ticket updates staying queued forever when their event was deleted before the queue ran them, or when the update’s job was lost. Applying ticket updates again now queues a new update.

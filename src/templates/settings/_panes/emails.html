@@ -1,7 +1,13 @@
 {% import '_includes/forms' as forms %}
 {% import 'verbb-base/_macros' as macros %}
 
-{% set emails = craft.commerce.getEmails.getAllEmails() %}
+{# Emails belong to a store, so list every store’s emails #}
+{% set stores = craft.commerce.stores.getAllStores() %}
+{% set emails = [] %}
+
+{% for store in stores %}
+    {% set emails = emails | merge(craft.commerce.emails.getAllEmails(store.id) | map(email => { email, store })) %}
+{% endfor %}
 
 {% if emails | length %}
     <p>{{ 'Use the below options to select which emails (if any) you‘d like to attach PDF tickets to. This will be in addition to any PDF‘s already setup for your email.' | t('events') }}</p>
@@ -10,11 +16,16 @@
         <thead>
             <tr>
                 <th scope="col">{{ 'Email' | t('events') }}</th>
+                {% if stores | length > 1 %}
+                    <th scope="col">{{ 'Store' | t('events') }}</th>
+                {% endif %}
                 <th scope="col">{{ 'Attach PDF?' | t('events') }}</th>
             </tr>
         </thead>
         <tbody>
-            {% for email in emails %}
+            {% for row in emails %}
+                {% set email = row.email %}
+
                 <tr data-id="{{ email.id }}">
                     <th>
                         <span class="status {{ email.enabled ? 'enabled' }}"></span>
@@ -23,6 +34,10 @@
                             {{ email.name | t('site') }}
                         </a>
                     </th>
+
+                    {% if stores | length > 1 %}
+                        <td>{{ row.store.name | t('site') }}</td>
+                    {% endif %}
 
                     <td>
                         {{ forms.lightswitchField({

@@ -203,6 +203,7 @@ return [
   'start {diff} earlier' => 'start {diff} earlier',
   'start {diff} later' => 'start {diff} later',
   'Status' => 'Status',
+  'Store' => 'Store',
   'Success! Checked in at {date}' => 'Success! Checked in at {date}',
   'Sunday' => 'Sunday',
   'The end date/time for the session.' => 'The end date/time for the session.',
