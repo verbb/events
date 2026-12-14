@@ -462,15 +462,8 @@ class TicketType extends Element implements NestedElementInterface
 
     public function getAvailableTickets(): TicketCollection
     {
-        $tickets = $this->getTickets();
-
-        foreach ($tickets as $key => $ticket) {
-            if (!$ticket->getIsAvailable()) {
-                unset($tickets[$key]);
-            }
-        }
-
-        return $tickets;
+        // Filter a copy, so the memoised `getTickets()` collection keeps every ticket.
+        return $this->getTickets()->filter(fn(Ticket $ticket) => $ticket->getIsAvailable());
     }
 
     public function getFieldLayout(): ?FieldLayout
