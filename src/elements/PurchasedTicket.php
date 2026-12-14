@@ -272,7 +272,7 @@ class PurchasedTicket extends Element
     // Properties
     // =========================================================================
 
-    public ?bool $checkedIn = null;
+    public ?bool $checkedIn = false;
     public ?DateTime $checkedInDate = null;
     public string $reservationStatus = self::RESERVATION_STATUS_ACTIVE;
     public ?DateTime $cancelledAt = null;
@@ -601,7 +601,7 @@ class PurchasedTicket extends Element
         $purchasedTicketRecord->ticketTypeId = $this->ticketTypeId;
         $purchasedTicketRecord->orderId = $this->orderId;
         $purchasedTicketRecord->lineItemId = $this->lineItemId;
-        $purchasedTicketRecord->checkedIn = $this->checkedIn;
+        $purchasedTicketRecord->checkedIn = (bool)$this->checkedIn;
         $purchasedTicketRecord->checkedInDate = $this->checkedInDate;
         $purchasedTicketRecord->reservationStatus = $this->reservationStatus;
         $purchasedTicketRecord->cancelledAt = $this->cancelledAt;

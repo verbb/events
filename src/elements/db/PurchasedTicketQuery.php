@@ -327,7 +327,8 @@ class PurchasedTicketQuery extends ElementQuery
         }
 
         if (isset($this->checkedIn)) {
-            $this->subQuery->andWhere(Db::parseParam('events_purchased_tickets.checkedIn', $this->checkedIn));
+            // Tickets that were never checked in can be stored as null, which counts as not checked in
+            $this->subQuery->andWhere(Db::parseBooleanParam('events_purchased_tickets.checkedIn', $this->checkedIn, false));
         }
 
         if (isset($this->checkedInDate)) {

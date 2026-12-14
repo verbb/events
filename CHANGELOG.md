@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- Fixed `checkedIn(false)` (including the GraphQL `checkedIn: false` argument) not returning purchased tickets that had never been checked in.
 - Fixed purchased tickets that were in the trash when upgrading to 3.1.5 or later staying in the trash, where garbage collection would permanently delete them. They’re now restored as cancelled purchased tickets, including on sites that have already upgraded.
 
 ## 3.4.0 - 2026-12-02
