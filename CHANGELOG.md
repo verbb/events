@@ -61,6 +61,7 @@
 - Fixed an error when accessing `eventType` on a purchased ticket.
 - Fixed the `afterSaveEventType` event always reporting `isNew` as `false`.
 - Fixed the Feed Me mapping screen for events causing an error when ticket types exist, and removed the date and ticket fields that Events 3 can’t import.
+- Fixed Feed Me imports of other element types failing when they map a field with the handle `tickets`.
 - Fixed Klaviyo Connect order events losing line item IDs, options and pricing details for tickets.
 - Fixed SEOmatic’s SEO Preview not showing in the event edit sidebar.
 

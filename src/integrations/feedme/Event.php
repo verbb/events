@@ -55,14 +55,19 @@ class Event extends Element
 
     public function init(): void
     {
-        // Hook into the process service on each step - we need to re-arrange the feed mapping
+        // Hook into the process service on each step - we need to re-arrange the feed mapping. These handlers run for
+        // every feed, so only touch Event feeds.
         YiiEvent::on(Process::class, Process::EVENT_STEP_BEFORE_PARSE_CONTENT, function(FeedProcessEvent $event) {
-            $this->_preParseTickets($event);
+            if (($event->feed['elementType'] ?? null) === EventElement::class) {
+                $this->_preParseTickets($event);
+            }
         });
 
         // Hook into the before element save event, because we need to do lots to prepare ticket data
         YiiEvent::on(Process::class, Process::EVENT_STEP_BEFORE_ELEMENT_SAVE, function(FeedProcessEvent $event) {
-            $this->_parseTickets($event);
+            if (($event->feed['elementType'] ?? null) === EventElement::class) {
+                $this->_parseTickets($event);
+            }
         });
     }
 
