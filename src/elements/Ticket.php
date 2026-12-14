@@ -27,6 +27,7 @@ use craft\commerce\elements\Order;
 use craft\commerce\models\LineItem;
 use craft\commerce\models\OrderNotice;
 use craft\commerce\models\ShippingCategory;
+use craft\commerce\models\Store;
 use craft\commerce\models\TaxCategory;
 
 use yii\base\Exception;
@@ -160,6 +161,7 @@ class Ticket extends Purchasable
     private ?Event $_event = null;
     private ?Session $_session = null;
     private ?TicketType $_type = null;
+    private ?int $_storeSiteId = null;
 
 
     // Public Methods
@@ -324,6 +326,22 @@ class Ticket extends Purchasable
         return $owner->getSupportedSites();
     }
 
+    public function setStoreSiteId(?int $siteId): void
+    {
+        $this->_storeSiteId = $siteId;
+    }
+
+    public function getStore(): Store
+    {
+        // Tickets aren't localized, so they always sit on the primary site. `TicketQuery` records the site a ticket was
+        // fetched for (such as an order's site), so Commerce uses that site's store.
+        if ($this->_storeSiteId !== null && ($store = Commerce::getInstance()->getStores()->getStoreBySiteId($this->_storeSiteId))) {
+            return $store;
+        }
+
+        return parent::getStore();
+    }
+
     public function getTaxCategoryId(): int
     {
         $taxCategoryId = $this->getEvent()?->getType()?->taxCategoryId ?? null;
@@ -364,13 +382,14 @@ class Ticket extends Purchasable
     {
         $shippingCategoryId = $this->getEvent()?->getType()?->shippingCategoryId ?? null;
 
-        if ($shippingCategoryId && !Commerce::getInstance()->getShippingCategories()->getShippingCategoryById($shippingCategoryId)) {
+        // Shipping categories belong to a store, so resolve them in the ticket's store rather than the request's.
+        $storeId = $this->getStoreId();
+
+        if ($shippingCategoryId && !Commerce::getInstance()->getShippingCategories()->getShippingCategoryById($shippingCategoryId, $storeId)) {
             $shippingCategoryId = null;
         }
 
         if (!$shippingCategoryId) {
-            $storeId = $this->getStoreId();
-
             if ($storeId) {
                 $defaultShippingCategory = Commerce::getInstance()->getShippingCategories()->getDefaultShippingCategory($storeId);
                 $shippingCategoryId = $defaultShippingCategory?->id;
@@ -378,7 +397,7 @@ class Ticket extends Purchasable
         }
 
         if (!$shippingCategoryId) {
-            $shippingCategories = Commerce::getInstance()->getShippingCategories()->getAllShippingCategories();
+            $shippingCategories = Commerce::getInstance()->getShippingCategories()->getAllShippingCategories($storeId);
             $shippingCategoryId = reset($shippingCategories)->id ?? null;
         }
 
@@ -391,7 +410,7 @@ class Ticket extends Purchasable
 
     public function getShippingCategory(): ShippingCategory
     {
-        $shippingCategory = Commerce::getInstance()->getShippingCategories()->getShippingCategoryById($this->getShippingCategoryId());
+        $shippingCategory = Commerce::getInstance()->getShippingCategories()->getShippingCategoryById($this->getShippingCategoryId(), $this->getStoreId());
 
         if ($shippingCategory) {
             return $shippingCategory;

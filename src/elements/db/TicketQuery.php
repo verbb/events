@@ -9,12 +9,15 @@ use verbb\events\helpers\ParentElements;
 
 use Craft;
 use craft\base\ElementInterface;
+use craft\db\Query;
 use craft\db\Table;
+use craft\errors\SiteNotFoundException;
 use craft\helpers\Db;
 
 use yii\db\Connection;
 use yii\db\Expression;
 
+use craft\commerce\Plugin as Commerce;
 use craft\commerce\elements\db\PurchasableQuery;
 
 class TicketQuery extends PurchasableQuery
@@ -36,6 +39,7 @@ class TicketQuery extends PurchasableQuery
 
     private ?array $_arrayRows = null;
     private ?array $_arrayParents = null;
+    private ?int $_storeSiteId = null;
 
 
     // Public Methods
@@ -107,6 +111,24 @@ class TicketQuery extends PurchasableQuery
         return TicketCollection::make(parent::collect($db));
     }
 
+    public function prepare($builder): Query
+    {
+        // Tickets aren't localized, so Craft replaces `siteId` with the primary site and Commerce would load the primary
+        // store's purchasable data and catalog prices. Keep the requested site's store instead, as orders on other stores
+        // load their tickets for the order's site.
+        $requestedSiteId = $this->siteId;
+        $this->_storeSiteId = $this->_resolveStoreSiteId($requestedSiteId);
+
+        $query = parent::prepare($builder);
+
+        // Restore the requested site so running the query again resolves the same store.
+        if ($this->_storeSiteId !== null) {
+            $this->siteId = $requestedSiteId;
+        }
+
+        return $query;
+    }
+
     public function populate($rows): array
     {
         $this->_arrayRows = $this->_arrayParents = null;
@@ -129,6 +151,11 @@ class TicketQuery extends PurchasableQuery
 
     public function createElement(array $row): ElementInterface
     {
+        // Tickets keep their primary site row, but take Commerce store data from the requested site's store.
+        if ($this->_storeSiteId !== null) {
+            $row['storeSiteId'] = $this->_storeSiteId;
+        }
+
         if ($this->_arrayRows === null) {
             return parent::createElement($row);
         }
@@ -191,6 +218,22 @@ class TicketQuery extends PurchasableQuery
         return parent::beforePrepare();
     }
 
+    protected function afterPrepare(): bool
+    {
+        if (!parent::afterPrepare()) {
+            return false;
+        }
+
+        // Commerce joins store data on the element's site, which is always the primary site for tickets. Point those
+        // joins at the requested site's store, which also selects that store's purchasable row and catalog prices.
+        if ($this->_storeSiteId !== null) {
+            $this->_joinStoreForSite($this->query);
+            $this->_joinStoreForSite($this->subQuery);
+        }
+
+        return true;
+    }
+
     protected function cacheTags(): array
     {
         $tags = [];
@@ -218,6 +261,62 @@ class TicketQuery extends PurchasableQuery
             Session::class => array_column($rows, 'sessionId'),
             TicketType::class => array_column($rows, 'typeId'),
         ]);
+    }
+
+    private function _resolveStoreSiteId(mixed $siteId): ?int
+    {
+        try {
+            $sites = Craft::$app->getSites();
+
+            if ($siteId === null || $siteId === '') {
+                $siteId = $sites->getCurrentSite()->id;
+            }
+
+            if (is_array($siteId)) {
+                if (count($siteId) !== 1) {
+                    return null;
+                }
+
+                $siteId = reset($siteId);
+            }
+
+            if (!is_numeric($siteId)) {
+                return null;
+            }
+
+            $primarySiteId = $sites->getPrimarySite()->id;
+        } catch (SiteNotFoundException) {
+            // Let Craft's own site handling abort the query.
+            return null;
+        }
+
+        $siteId = (int)$siteId;
+
+        if ($siteId === $primarySiteId) {
+            return null;
+        }
+
+        // Only sites on a different store than the primary site's need different store data.
+        $stores = Commerce::getInstance()->getStores();
+        $storeId = $stores->getStoreBySiteId($siteId)?->id;
+
+        if ($storeId === null || $storeId === $stores->getStoreBySiteId($primarySiteId)?->id) {
+            return null;
+        }
+
+        return $siteId;
+    }
+
+    private function _joinStoreForSite(Query $query): void
+    {
+        foreach ($query->join ?? [] as $i => $join) {
+            $table = $join[1] ?? null;
+            $isSiteStores = is_array($table) ? isset($table['sitestores']) : str_ends_with((string)$table, ' sitestores');
+
+            if ($isSiteStores) {
+                $query->join[$i][2] = ['sitestores.siteId' => $this->_storeSiteId];
+            }
+        }
     }
 
     private function _applyHasEventParam(): void
