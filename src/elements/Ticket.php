@@ -833,6 +833,13 @@ class Ticket extends Purchasable
     // Protected Methods
     // =========================================================================
 
+    protected function cacheTags(): array
+    {
+        // Match the `event:<id>` tag `TicketQuery` adds for `eventId` and `ownerId`, so saving a ticket refreshes cached
+        // ticket queries for its event.
+        return $this->eventId ? ["event:$this->eventId"] : [];
+    }
+
     protected function attributeHtml(string $attribute): string
     {
         if ($attribute === 'sku') {

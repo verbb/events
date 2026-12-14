@@ -1106,6 +1106,7 @@ class Event extends Element
 
                     if ($ticket->enabled !== $newStatus) {
                         Db::update('{{%elements}}', ['enabled' => $newStatus], ['id' => $ticket->id]);
+                        $elementsService->invalidateCachesForElement($ticket);
                     }
 
                     $validTicketIds[] = $ticket->id;
@@ -1124,6 +1125,7 @@ class Event extends Element
 
                         if ($ticket->enabled !== $newStatus) {
                             Db::update('{{%elements}}', ['enabled' => $newStatus], ['id' => $ticket->id]);
+                            $elementsService->invalidateCachesForElement($ticket);
                         }
 
                         $currentTickets->push($ticket);
