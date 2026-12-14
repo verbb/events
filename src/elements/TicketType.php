@@ -3,6 +3,7 @@ namespace verbb\events\elements;
 
 use verbb\events\Events;
 use verbb\events\elements\db\TicketTypeQuery;
+use verbb\events\elements\traits\IntegerInputTrait;
 use verbb\events\elements\traits\PurchasedTicketTrait;
 use verbb\events\helpers\TicketDescriptions;
 use verbb\events\helpers\TicketHelper;
@@ -214,6 +215,7 @@ class TicketType extends Element implements NestedElementInterface
     // Traits
     // =========================================================================
 
+    use IntegerInputTrait;
     use PurchasedTicketTrait;
 
     use NestedElementTrait {
@@ -377,6 +379,13 @@ class TicketType extends Element implements NestedElementInterface
     public function currencyAttributes(): array
     {
         return ['price'];
+    }
+
+    public function setAttributes($values, $safeOnly = true): void
+    {
+        $this->captureIntegerInputs($values, ['capacity', 'minQty', 'maxQty', 'seatsPerTicket']);
+
+        parent::setAttributes($values, $safeOnly);
     }
 
     public function setPrice(Money|array|float|int|null $price): void
@@ -833,6 +842,7 @@ class TicketType extends Element implements NestedElementInterface
         $rules[] = [['price'], 'required', 'on' => self::SCENARIO_LIVE];
         $rules[] = [['capacity'], 'number', 'integerOnly' => true];
         $rules[] = [['minQty', 'maxQty', 'seatsPerTicket'], 'number', 'integerOnly' => true, 'skipOnEmpty' => true];
+        $rules[] = [['capacity', 'minQty', 'maxQty', 'seatsPerTicket'], 'validateIntegerInput', 'skipOnEmpty' => false];
         $rules[] = [['price'], 'number'];
         $rules[] = [['availableFrom', 'availableTo'], DateTimeValidator::class];
 

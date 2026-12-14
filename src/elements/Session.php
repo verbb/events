@@ -8,6 +8,7 @@ use verbb\events\base\Frequency;
 use verbb\events\base\FrequencyInterface;
 use verbb\events\elements\actions\DeleteSessions;
 use verbb\events\elements\db\SessionQuery;
+use verbb\events\elements\traits\IntegerInputTrait;
 use verbb\events\elements\traits\PurchasedTicketTrait;
 use verbb\events\frequencies;
 use verbb\events\helpers\TicketDescriptions;
@@ -237,6 +238,7 @@ class Session extends Element implements NestedElementInterface
     // Traits
     // =========================================================================
 
+    use IntegerInputTrait;
     use PurchasedTicketTrait;
 
     use NestedElementTrait {
@@ -392,6 +394,13 @@ class Session extends Element implements NestedElementInterface
         $attributes[] = 'event';
 
         return $attributes;
+    }
+
+    public function setAttributes($values, $safeOnly = true): void
+    {
+        $this->captureIntegerInputs($values, ['capacity']);
+
+        parent::setAttributes($values, $safeOnly);
     }
 
     public function setAttributesFromRequest(array $values): void
@@ -1081,6 +1090,7 @@ class Session extends Element implements NestedElementInterface
         $rules[] = [['startDate', 'endDate'], 'required', 'on' => self::SCENARIO_LIVE];
         $rules[] = [['startDate', 'endDate'], DateTimeValidator::class];
         $rules[] = [['capacity'], 'number', 'integerOnly' => true];
+        $rules[] = [['capacity'], 'validateIntegerInput', 'skipOnEmpty' => false];
 
         $rules[] = [
             ['startDate'], function($attribute) {

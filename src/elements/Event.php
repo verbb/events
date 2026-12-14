@@ -9,6 +9,7 @@ use verbb\events\elements\db\EventQuery;
 use verbb\events\elements\db\SessionQuery;
 use verbb\events\elements\db\TicketQuery;
 use verbb\events\elements\db\TicketTypeQuery;
+use verbb\events\elements\traits\IntegerInputTrait;
 use verbb\events\elements\traits\PurchasedTicketTrait;
 use verbb\events\helpers\TicketDescriptions;
 use verbb\events\models\EventTicketUpdate;
@@ -407,6 +408,7 @@ class Event extends Element
     // Traits
     // =========================================================================
 
+    use IntegerInputTrait;
     use PurchasedTicketTrait;
 
 
@@ -468,6 +470,8 @@ class Event extends Element
             $this->setDirtyAttributes(['ticketTypes']);
             unset($values['ticketTypes']);
         }
+
+        $this->captureIntegerInputs($values, ['capacity']);
 
         parent::setAttributes($values, $safeOnly);
     }
@@ -1319,6 +1323,7 @@ class Event extends Element
         $rules = parent::defineRules();
 
         $rules[] = [['capacity'], 'number', 'integerOnly' => true];
+        $rules[] = [['capacity'], 'validateIntegerInput', 'skipOnEmpty' => false];
         $rules[] = [['updateTickets', 'capacity'], 'safe'];
 
         $rules[] = [['postDate', 'expiryDate'], DateTimeValidator::class];
