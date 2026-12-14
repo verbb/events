@@ -5,6 +5,7 @@ use verbb\events\Events;
 use verbb\events\elements\db\TicketTypeQuery;
 use verbb\events\elements\traits\PurchasedTicketTrait;
 use verbb\events\helpers\TicketHelper;
+use verbb\events\helpers\TicketPurchasableStoreSync;
 use verbb\events\models\EventType;
 use verbb\events\records\TicketType as TicketTypeRecord;
 
@@ -728,6 +729,10 @@ class TicketType extends Element implements NestedElementInterface
             $record->save(false);
 
             $this->id = $record->id;
+
+            if (!$this->getIsDraft() && !$this->getIsRevision()) {
+                TicketPurchasableStoreSync::syncTicketTypePrice($this);
+            }
 
             if ($ownerId && $this->saveOwnership) {
                 if (!isset($this->sortOrder) && (!$isNew || $this->duplicateOf)) {

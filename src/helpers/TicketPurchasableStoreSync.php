@@ -3,9 +3,11 @@ namespace verbb\events\helpers;
 
 use Craft;
 use craft\db\Query;
+use craft\helpers\Db;
 use craft\commerce\Plugin as Commerce;
 use craft\commerce\records\PurchasableStore as PurchasableStoreRecord;
 use verbb\events\elements\Ticket;
+use verbb\events\elements\TicketType;
 
 use Throwable;
 
@@ -125,6 +127,48 @@ final class TicketPurchasableStoreSync
                     __METHOD__
                 );
             }
+        }
+    }
+
+    /**
+     * Tickets read their price live from their ticket type, but Commerce keeps its own copy in each store's
+     * purchasable row, which its `price` query param and catalog pricing rules read. Existing tickets aren't
+     * re-saved when their type changes, so bring those rows in line and regenerate the tickets' catalog prices.
+     */
+    public static function syncTicketTypePrice(TicketType $ticketType): void
+    {
+        if (!$ticketType->id || !Commerce::getInstance()) {
+            return;
+        }
+
+        $price = (float)($ticketType->price ?? 0);
+
+        $rows = (new Query())
+            ->select(['stores.purchasableId', 'stores.storeId', 'stores.basePrice'])
+            ->from(['stores' => PurchasableStoreRecord::tableName()])
+            ->innerJoin(['tickets' => '{{%events_tickets}}'], '[[tickets.id]] = [[stores.purchasableId]]')
+            ->where(['tickets.typeId' => $ticketType->id])
+            ->all();
+
+        // Compare at the column's precision so an unchanged price does no work.
+        $staleIdsByStore = [];
+
+        foreach ($rows as $row) {
+            if (round((float)$row['basePrice'], 4) !== round($price, 4)) {
+                $staleIdsByStore[(int)$row['storeId']][] = (int)$row['purchasableId'];
+            }
+        }
+
+        foreach ($staleIdsByStore as $storeId => $ticketIds) {
+            Db::update(PurchasableStoreRecord::tableName(), ['basePrice' => $price], [
+                'purchasableId' => $ticketIds,
+                'storeId' => $storeId,
+            ]);
+
+            Commerce::getInstance()->getCatalogPricing()->createCatalogPricingJob([
+                'purchasableIds' => $ticketIds,
+                'storeId' => $storeId,
+            ]);
         }
     }
 
