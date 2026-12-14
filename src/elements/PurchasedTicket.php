@@ -659,6 +659,19 @@ class PurchasedTicket extends Element
         $purchasedTicketRecord->cancelledReason = $this->cancelledReason;
         $purchasedTicketRecord->cancelledById = $this->cancelledById;
 
+        // Search keywords come from these relations. Craft only re-indexes the attributes it's told have changed, so a
+        // ticket moved to another event, ticket or order would otherwise keep being found under the old one.
+        foreach (['eventId' => 'event', 'ticketId' => 'ticket', 'orderId' => 'order'] as $column => $attribute) {
+            if ($purchasedTicketRecord->isAttributeChanged($column)) {
+                $this->setDirtyAttributes([$attribute]);
+
+                // The old relation may already be loaded, and the index can be updated from this object
+                if ($this->{"_$attribute"}?->id !== $this->$column) {
+                    $this->{"_$attribute"} = null;
+                }
+            }
+        }
+
         $purchasedTicketRecord->save(false);
 
         parent::afterSave($isNew);

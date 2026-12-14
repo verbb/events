@@ -59,6 +59,7 @@
 - Fixed an error when saving sessions, tickets or purchased tickets whose title format rendered more than 255 characters. Their titles are now cut to fit.
 - Fixed purchased tickets losing their titles when the Purchased Ticket Title Format used properties such as `session`, `ticketType` or `reservationStatus`. Formats that can’t be rendered, including those using order or line item details, or that render to nothing, are now logged and the default title is used instead.
 - Fixed Commerce’s order editor listing and searching tickets by an outdated title after their ticket type, session, event or Ticket Title Format changed. ([#182](https://github.com/verbb/events/issues/182))
+- Fixed purchased tickets still being found by their old event, ticket or order in control panel searches after they were moved to another one.
 - Fixed `resave/events-tickets` not applying the event type’s Ticket SKU Format to existing tickets.
 - Fixed `resave/events-tickets` failing for tickets of events in the trash. These tickets are now skipped until their event is restored.
 - Fixed `events/tickets/cleanup-orphaned` not finding tickets left behind when a session or ticket type was permanently deleted.
