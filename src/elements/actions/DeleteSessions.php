@@ -133,7 +133,9 @@ class DeleteSessions extends ElementAction implements DeleteActionInterface
 
                     foreach ($occurenceRange->getSessions($selectedSession) as $extraSession) {
                         if (!in_array($extraSession->id, $sessionIds)) {
+                            // Selected occurrences of one series share their siblings, so add each session only once
                             $sessions[] = $extraSession;
+                            $sessionIds[] = $extraSession->id;
                         }
                     }
                 }

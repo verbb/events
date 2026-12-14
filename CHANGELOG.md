@@ -59,6 +59,7 @@
 - Fixed moving a recurring session’s occurrence across a daylight saving change shifting the other occurrences’ times by an hour.
 - Fixed weekly and monthly recurring sessions ending an hour early or late when the first session spans a daylight saving change.
 - Fixed deleting sessions with a custom range not deleting selected one-off sessions.
+- Fixed deleting several selected occurrences of a recurring session with “All occurrences” or “This and future” deleting each session many times over, which could make the request time out.
 - Fixed ICS exports writing session times without a time zone, which showed them at the wrong time in calendars set to a different time zone. Times are now exported in UTC, so the Forced ICS Event Timezone setting only applies to custom exports that use `getIcsEvent()`.
 - Fixed ICS exports using `craft\elements\db\ElementQuery` as the location or description when the chosen field was a relation or Addresses field. They now use the related elements’ titles or the address.
 - Fixed ticket PDF template errors causing an error instead of the “An error occurred while generating this PDF.” fallback, and not being logged.
