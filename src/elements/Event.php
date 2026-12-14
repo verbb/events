@@ -172,10 +172,18 @@ class Event extends Element
         if ($handle == 'tickets') {
             $sourceElementIds = ArrayHelper::getColumn($sourceElements, 'id');
 
+            // Order as ticket queries do, by session then ticket type, since the map order is the eager-loaded order
             $map = (new Query())
-                ->select(['eventId as source', 'id as target'])
-                ->from('{{%events_tickets}}')
-                ->where(['eventId' => $sourceElementIds])
+                ->select(['events_tickets.eventId as source', 'events_tickets.id as target'])
+                ->from('{{%events_tickets}} events_tickets')
+                ->leftJoin('{{%elements_owners}} sessionOwners', '[[sessionOwners.elementId]] = [[events_tickets.sessionId]] AND [[sessionOwners.ownerId]] = [[events_tickets.eventId]]')
+                ->leftJoin('{{%elements_owners}} typeOwners', '[[typeOwners.elementId]] = [[events_tickets.typeId]] AND [[typeOwners.ownerId]] = [[events_tickets.eventId]]')
+                ->where(['events_tickets.eventId' => $sourceElementIds])
+                ->orderBy([
+                    'sessionOwners.sortOrder' => SORT_ASC,
+                    'typeOwners.sortOrder' => SORT_ASC,
+                    'events_tickets.id' => SORT_ASC,
+                ])
                 ->all();
 
             return [

@@ -32,6 +32,7 @@
 - Fixed ticket updates staying queued forever when their event was deleted before the queue ran them, or when the update’s job was lost. Applying ticket updates again now queues a new update.
 - Fixed tickets never being generated for event types that aren’t enabled for the primary site.
 - Fixed `one()`, `limit` and `offset` on ticket queries returning tickets out of session and ticket type order after sessions or ticket types were reordered.
+- Fixed eager-loaded event tickets not following the session and ticket type order.
 - Fixed `Session::getTickets()` and `TicketType::getTickets()` missing unavailable tickets after `getIsAvailable()` or `getAvailableTickets()` was called on the same session or ticket type.
 - Fixed `resave/events-tickets` not applying the event type’s Ticket SKU Format to existing tickets.
 - Fixed `resave/events-tickets` failing for tickets of events in the trash. These tickets are now skipped until their event is restored.
