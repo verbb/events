@@ -565,6 +565,12 @@ class EventTypes extends Component
 
             if (!$projectConfig->getIsApplyingExternalChanges() && is_array($existingEventTypeSettings)) {
                 foreach ($existingEventTypeSettings as $eventTypeUid => $settings) {
+                    // Event types that aren't enabled for the primary site have no settings to copy, so the new site
+                    // stays disabled for them.
+                    if (!isset($settings['siteSettings'][$oldPrimarySiteUid])) {
+                        continue;
+                    }
+
                     $primarySiteSettings = $settings['siteSettings'][$oldPrimarySiteUid];
                     $configPath = self::CONFIG_EVENTTYPES_KEY . '.' . $eventTypeUid . '.siteSettings.' . $event->site->uid;
                     $projectConfig->set($configPath, $primarySiteSettings);
