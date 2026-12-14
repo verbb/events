@@ -457,10 +457,6 @@ class Session extends Element implements NestedElementInterface
             return false;
         }
 
-        if (!$this->getPrimaryOwner()->getIsAvailable()) {
-            return false;
-        }
-
         if ($this->getPrimaryOwner()->getIsDraft()) {
             return false;
         }
@@ -469,7 +465,8 @@ class Session extends Element implements NestedElementInterface
             return false;
         }
 
-        return !$this->getAvailableTickets()->isEmpty();
+        // An available ticket here also makes the event available, so there's no need to check the event's other tickets.
+        return $this->getTickets()->contains(fn(Ticket $ticket) => $ticket->getIsAvailable());
     }
 
     public function getAvailableTickets(): TicketCollection
