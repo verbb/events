@@ -857,7 +857,7 @@ class TicketType extends Element implements NestedElementInterface
         $rules[] = [
             ['availableTo'], function($model) {
                 if ($this->availableTo && $this->availableFrom && $this->availableTo < $this->availableFrom) {
-                    $this->addError('availableTo', Craft::t('events', 'Available To must be before Available From'));
+                    $this->addError('availableTo', Craft::t('events', 'Available To must be after Available From'));
                 }
             },
         ];

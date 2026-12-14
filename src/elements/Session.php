@@ -1122,7 +1122,7 @@ class Session extends Element implements NestedElementInterface
         $rules[] = [
             ['endDate'], function($attribute) {
                 if ($this->endDate < $this->startDate) {
-                    $this->addError('endDate', Craft::t('events', 'End Date must be before Start Date'));
+                    $this->addError('endDate', Craft::t('events', 'End Date must be after Start Date'));
                 }
             },
         ];
