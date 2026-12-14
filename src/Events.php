@@ -20,6 +20,7 @@ use verbb\events\gql\queries\TicketTypeQuery;
 use verbb\events\gql\queries\TicketQuery;
 use verbb\events\helpers\ProjectConfigData;
 use verbb\events\helpers\ElementIndexPermissions;
+use verbb\events\helpers\GqlRelations;
 use verbb\events\helpers\TicketTypePermissions;
 use verbb\events\helpers\TicketCapacity;
 use verbb\events\helpers\EventQuery as EventQueryHelper;
@@ -570,6 +571,10 @@ class Events extends Plugin
 
     private function _registerGraphQl(): void
     {
+        // Relation fields share their visibility checks for the length of one query execution.
+        Event::on(Gql::class, Gql::EVENT_BEFORE_EXECUTE_GQL_QUERY, static fn() => GqlRelations::beginQuery());
+        Event::on(Gql::class, Gql::EVENT_AFTER_EXECUTE_GQL_QUERY, static fn() => GqlRelations::endQuery());
+
         Event::on(Gql::class, Gql::EVENT_REGISTER_GQL_TYPES, function(RegisterGqlTypesEvent $event) {
             $event->types[] = EventInterface::class;
             $event->types[] = SessionInterface::class;
