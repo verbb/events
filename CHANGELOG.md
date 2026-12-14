@@ -45,6 +45,7 @@
 - Fixed GraphQL errors when using the `allDay` session argument, the `ticketTypeId` ticket argument, the `userId` purchased ticket argument, or the `firstName`, `lastName` and `email` purchased ticket fields.
 - Fixed GraphQL errors when querying the `allDay` event field, `quantity` ticket field or `user` purchased ticket field.
 - Fixed Cmd/Ctrl-clicking or middle-clicking the “New event” button on the Events index not opening a new tab.
+- Fixed the `afterSaveEventType` event always reporting `isNew` as `false`.
 - Fixed Klaviyo Connect order events losing line item IDs, options and pricing details for tickets.
 
 ### Deprecated

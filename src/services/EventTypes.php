@@ -444,6 +444,7 @@ class EventTypes extends Component
         if ($this->hasEventHandlers(self::EVENT_AFTER_SAVE_EVENTTYPE)) {
             $this->trigger(self::EVENT_AFTER_SAVE_EVENTTYPE, new EventTypeEvent([
                 'eventType' => $this->getEventTypeById($eventTypeRecord->id),
+                'isNew' => $isNewEventType,
             ]));
         }
     }
