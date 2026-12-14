@@ -1022,12 +1022,16 @@ class Event extends Element
 
     public function hasPendingTicketChanges(): bool
     {
-        return !($this->getTicketCacheKey() === $this->ticketsCache);
+        $ids = $this->_getTicketCacheIds();
+
+        // Earlier releases stored the key with its IDs in the event's own order. Keep accepting that key, or every event
+        // would report pending ticket updates after updating the plugin.
+        return !in_array($this->ticketsCache, [$this->_createTicketCacheKey($ids), $this->_createTicketCacheKey($ids, false)], true);
     }
 
     public function getTicketCacheKey(): string
     {
-        return $this->_createTicketCacheKey($this->_getTicketParentIds());
+        return $this->_createTicketCacheKey($this->_getTicketCacheIds());
     }
 
     public function getSidebarHtml(bool $static): string
@@ -1179,7 +1183,7 @@ class Event extends Element
             $elementsService->deleteElement($ticket);
         }
 
-        $this->ticketsCache = $this->_createTicketCacheKey($parentIds);
+        $this->ticketsCache = $this->_createTicketCacheKey($this->_getTicketCacheIds($parentIds));
         Db::update('{{%events_events}}', ['ticketsCache' => $this->ticketsCache], ['id' => $this->id]);
 
         if ($onProgress) {
@@ -1755,15 +1759,29 @@ class Event extends Element
         $sessionIds = Session::find()->eventId($this->id)->siteId($siteId)->ids();
         $ticketTypeIds = TicketType::find()->eventId($this->id)->siteId($siteId)->ids();
 
-        return array_merge($sessionIds, $ticketTypeIds);
+        return [$sessionIds, $ticketTypeIds];
     }
 
-    private function _createTicketCacheKey(array $parentIds): string
+    private function _getTicketCacheIds(?array $parentIds = null): array
     {
         // Include tickets, in case they've been deleted through other means
         $ticketIds = Ticket::find()->eventId($this->id)->ids();
 
-        return hash('sha256', Json::encode(array_merge($parentIds, $ticketIds)));
+        return [...($parentIds ?? $this->_getTicketParentIds()), $ticketIds];
+    }
+
+    private function _createTicketCacheKey(array $ids, bool $ignoreOrder = true): string
+    {
+        // Sessions, ticket types and tickets come back in the order set for the event, which doesn't affect its tickets.
+        if ($ignoreOrder) {
+            foreach ($ids as &$group) {
+                sort($group);
+            }
+
+            unset($group);
+        }
+
+        return hash('sha256', Json::encode(array_merge(...$ids)));
     }
 
     private function _getTicketStatusWidgetHtml(array $status, string $statusUrl): string
