@@ -9,6 +9,7 @@ use craft\base\Component;
 use craft\base\ElementInterface;
 
 use DateTime;
+use DateTimeZone;
 use OverflowException;
 
 abstract class Frequency extends Component implements FrequencyInterface
@@ -160,4 +161,24 @@ abstract class Frequency extends Component implements FrequencyInterface
         return $rules;
     }
 
+    /**
+     * Returns the end date for an occurrence whose start date has moved from `$originalStartDate` to `$startDate`.
+     * The end date moves by the same number of calendar days, so its time stays the same when the occurrence spans a
+     * daylight saving change, as Daily does.
+     */
+    protected function getRecurringEndDate(DateTime $originalStartDate, DateTime $startDate, DateTime $endDate): DateTime
+    {
+        // A start that lands in a spring-forward gap is moved past it by PHP, so its time changes. Keep the original
+        // length then, as moving the end by whole days could put it at or before the start.
+        if ($startDate->format('H:i:s') !== $originalStartDate->format('H:i:s')) {
+            return (clone $startDate)->setTimestamp($startDate->getTimestamp() + $endDate->getTimestamp() - $originalStartDate->getTimestamp());
+        }
+
+        $utc = new DateTimeZone('UTC');
+        $originalDay = new DateTime($originalStartDate->format('Y-m-d'), $utc);
+        $day = new DateTime($startDate->format('Y-m-d'), $utc);
+        $days = (int)$originalDay->diff($day)->format('%r%a');
+
+        return (clone $endDate)->modify(($days >= 0 ? '+' : '-') . abs($days) . ' days');
+    }
 }

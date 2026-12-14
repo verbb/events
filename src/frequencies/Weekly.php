@@ -72,13 +72,13 @@ class Weekly extends Frequency
         // Combine week offset and day offset to generate the full date modify string
         $dateModify = '+' . ($weekOffset * 7 + $dayOffset) . ' days';
 
-        // Rather than calculate twice, record the difference between start/end date so we can apply it after changing the start date
-        $interval = $startDate->diff($endDate);
+        // Record the original start date, so the end date can move by the same number of days
+        $originalStartDate = clone $startDate;
 
         $startDate->modify($dateModify);
 
-        // Update the end date to reflect the same diff now that startDate has moved
-        $endDate = (clone $startDate)->add($interval);
+        // Move the end date by the same number of days. Its time stays the same across daylight saving changes.
+        $endDate = $this->getRecurringEndDate($originalStartDate, $startDate, $endDate);
     }
 
     public function getInputHtml(ElementInterface $element = null): string

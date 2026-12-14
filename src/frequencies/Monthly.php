@@ -64,8 +64,7 @@ class Monthly extends Frequency
             $day = (int)$date->format('j');
         }
 
-        // Rather than calculate twice, record the difference between start/end date so we can apply it after changing the start date
-        $interval = $startDate->diff($endDate);
+        // Record the original start date, so the end date can move by the same number of days
         $originalStartDate = clone $startDate;
 
         // Only the date changes, so the start time is kept
@@ -75,14 +74,8 @@ class Monthly extends Frequency
         // (03:30), so re-read the date from its timestamp before comparing or adding to it
         $startDate->setTimestamp($startDate->getTimestamp());
 
-        if ($startDate->format('H:i:s') !== $originalStartDate->format('H:i:s')) {
-            // A start that lands in a spring-forward gap is moved past it by PHP, so its time changes. Keep the original
-            // length then, as adding the interval to the moved time can put the end before the start.
-            $endDate = (clone $startDate)->setTimestamp($startDate->getTimestamp() + $endDate->getTimestamp() - $originalStartDate->getTimestamp());
-        } else {
-            // Update the end date to reflect the same diff now that startDate has moved
-            $endDate = (clone $startDate)->add($interval);
-        }
+        // Move the end date by the same number of days. Its time stays the same across daylight saving changes.
+        $endDate = $this->getRecurringEndDate($originalStartDate, $startDate, $endDate);
     }
 
     public function getInputHtml(ElementInterface $element = null): string
