@@ -777,7 +777,9 @@ class Session extends Element implements NestedElementInterface
             return [Craft::$app->getSites()->getPrimarySite()->id];
         }
 
-        return $owner->getSupportedSites();
+        // Only the event's sites. The event type's Default Status applies to new events, and children follow their
+        // event's status on each site, so they're created enabled on every site.
+        return array_map(fn($site) => is_array($site) ? $site['siteId'] : $site, $owner->getSupportedSites());
     }
 
     public function getGqlTypeName(): string

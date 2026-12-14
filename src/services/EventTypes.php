@@ -146,6 +146,7 @@ class EventTypes extends Component
                 'uriFormat',
                 'hasUrls',
                 'template',
+                'enabledByDefault',
             ]));
         }
 

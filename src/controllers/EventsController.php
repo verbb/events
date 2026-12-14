@@ -97,7 +97,18 @@ class EventsController extends Controller
         $event = Craft::createObject(Event::class);
         $event->siteId = $site->id;
         $event->typeId = $eventType->id;
-        $event->enabled = true;
+
+        // Use the event type's Default Status for this site, the same way Craft sets up new entries. Other sites get
+        // theirs when the event is propagated.
+        $enabled = $eventType->getSiteSettings()[$site->id]->enabledByDefault ?? true;
+
+        if (Craft::$app->getIsMultiSite() && count($event->getSupportedSites()) > 1) {
+            $event->enabled = true;
+            $event->setEnabledForSite($enabled);
+        } else {
+            $event->enabled = $enabled;
+            $event->setEnabledForSite(true);
+        }
 
         // Make sure the user is allowed to create this entry
         if (!Craft::$app->getElements()->canSave($event, $user)) {
