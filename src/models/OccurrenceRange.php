@@ -93,6 +93,7 @@ class OccurrenceRange extends Model
 
         if (!$session->groupUid || !$session->getOwnerId() || $session->getPrimaryOwnerId() !== $session->getOwnerId()) {
             $this->addError('type', Craft::t('events', 'Bulk changes require an existing recurring session owned by this event.'));
+
             return false;
         }
 
@@ -124,8 +125,17 @@ class OccurrenceRange extends Model
         if ($this->type === self::TYPE_ALL) {
             $query->id(['not', $startSession->id, $startSession->getCanonicalId()]);
         } elseif ($this->type === self::TYPE_FUTURE) {
+            // The edited occurrence has already been moved by the time this runs, so compare its siblings with where it
+            // started before the change. Otherwise moving it by a day or more skips the siblings it passes, or pulls in
+            // earlier ones. The offset is undone the same way `updateSessions()` applies it.
+            $originalStartDate = clone $startSession->startDate;
+
+            if ($this->startDateOffset) {
+                $originalStartDate->modify(($this->startDateOffset >= 0 ? '-' : '+') . abs($this->startDateOffset) . ' seconds');
+            }
+
             $query->id(['not', $startSession->id, $startSession->getCanonicalId()])
-                ->startDate('> ' . $startSession->startDate->format(DateTime::ATOM));
+                ->startDate('> ' . $originalStartDate->format(DateTime::ATOM));
         } elseif ($this->type === self::TYPE_CUSTOM) {
             $start = $this->startDate->format(DateTime::ATOM);
             $end = $this->endDate->format(DateTime::ATOM);
@@ -222,6 +232,7 @@ class OccurrenceRange extends Model
             $this->_applied = true;
         } catch (Throwable $e) {
             $transaction->rollBack();
+
             throw $e;
         }
     }
