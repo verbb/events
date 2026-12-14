@@ -33,6 +33,7 @@
 - Fixed tickets never being generated for event types that aren’t enabled for the primary site.
 - Fixed `one()`, `limit` and `offset` on ticket queries returning tickets out of session and ticket type order after sessions or ticket types were reordered.
 - Fixed `Session::getTickets()` and `TicketType::getTickets()` missing unavailable tickets after `getIsAvailable()` or `getAvailableTickets()` was called on the same session or ticket type.
+- Fixed `resave/events-tickets` not applying the event type’s Ticket SKU Format to existing tickets.
 - Fixed `resave/events-tickets` failing for tickets of events in the trash. These tickets are now skipped until their event is restored.
 - Fixed monthly recurring sessions starting on the 29th, 30th or 31st, or on a fifth weekday, being created in the following month. Shorter months now use their last day or last weekday.
 - Fixed editing a recurring session for all, future or a range of occurrences not copying Capacity or All Day to the other sessions.

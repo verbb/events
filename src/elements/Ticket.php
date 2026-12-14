@@ -764,13 +764,32 @@ class Ticket extends Purchasable
     public function beforeSave(bool $isNew): bool
     {
         $event = $this->getEvent();
+        $eventType = $event->getType();
+
+        // Re-saving (such as `resave/events-tickets`) applies the current SKU format to existing tickets. Other saves
+        // keep the SKU, which is only generated for new tickets.
+        if ($this->resaving && $eventType->ticketSkuFormat) {
+            try {
+                $sku = Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($eventType->ticketSkuFormat, $this);
+
+                if ($sku !== '') {
+                    $this->sku = $sku;
+                }
+            } catch (Throwable $e) {
+                // As in `init()`, a format that can't be rendered for this ticket keeps its SKU, rather than failing
+                // the save
+                Events::error('Unable to render the SKU format for ticket {id}: {message}', [
+                    'id' => $this->id,
+                    'message' => $e->getMessage(),
+                ]);
+            }
+        }
 
         if (!$this->sku) {
             $this->sku = StringHelper::randomString(10);
         }
 
         // Set the field layout
-        $eventType = $event->getType();
         $this->fieldLayoutId = $eventType->sessionFieldLayoutId;
 
         return parent::beforeSave($isNew);
