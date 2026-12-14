@@ -40,6 +40,7 @@
 - Fixed Commerce’s order editor listing and searching tickets by an outdated title after their ticket type, session, event or Ticket Title Format changed. ([#182](https://github.com/verbb/events/issues/182))
 - Fixed `resave/events-tickets` not applying the event type’s Ticket SKU Format to existing tickets.
 - Fixed `resave/events-tickets` failing for tickets of events in the trash. These tickets are now skipped until their event is restored.
+- Fixed `events/tickets/cleanup-orphaned` not finding tickets left behind when a session or ticket type was permanently deleted.
 - Fixed monthly recurring sessions starting on the 29th, 30th or 31st, or on a fifth weekday, being created in the following month. Shorter months now use their last day or last weekday.
 - Fixed editing a recurring session for all, future or a range of occurrences not copying Capacity or All Day to the other sessions.
 - Fixed weekly and monthly recurring sessions ending an hour early or late when the first session spans a daylight saving change.

@@ -52,8 +52,15 @@ class TicketsController extends Controller
         $skippedPurchased = 0;
         $deleted = 0;
 
+        $detachedIds = $this->_detachedTicketIds();
+
         foreach ($ids as $id) {
             $ticket = Ticket::find()->id($id)->status(null)->one();
+
+            // Ticket queries need the `events_tickets` row, so delete tickets without one through a bare element
+            if (!$ticket && in_array($id, $detachedIds, true)) {
+                $ticket = new Ticket(['id' => $id]);
+            }
 
             if (!$ticket) {
                 continue;
@@ -126,6 +133,30 @@ class TicketsController extends Controller
             ])
             ->orderBy(['et.id' => SORT_ASC]);
 
-        return $query->column();
+        $ids = array_unique(array_merge(array_map('intval', $query->column()), $this->_detachedTicketIds()));
+        sort($ids);
+
+        return $ids;
+    }
+
+    /**
+     * Tickets whose `events_tickets` row was removed when their event, session or ticket type was permanently deleted.
+     * Their element and Commerce purchasable rows are left behind.
+     */
+    private function _detachedTicketIds(): array
+    {
+        $ids = (new Query())
+            ->select(['el.id'])
+            ->from(['el' => CraftTable::ELEMENTS])
+            ->leftJoin(['et' => '{{%events_tickets}}'], '[[et.id]] = [[el.id]]')
+            ->where([
+                'el.type' => Ticket::class,
+                'el.dateDeleted' => null,
+                'et.id' => null,
+            ])
+            ->orderBy(['el.id' => SORT_ASC])
+            ->column();
+
+        return array_map('intval', $ids);
     }
 }
