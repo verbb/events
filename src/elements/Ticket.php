@@ -120,7 +120,8 @@ class Ticket extends Purchasable
 
     protected static function defineSearchableAttributes(): array
     {
-        return ['sku', 'price', 'capacity'];
+        // The description is the name shown for a ticket, which doesn't include the event by default
+        return ['description', 'event', 'sku', 'price', 'capacity'];
     }
 
     protected static function defineSortOptions(): array
