@@ -291,6 +291,11 @@ class PurchasedTicketQuery extends ElementQuery
             'events_purchased_tickets.dateUpdated',
         ]);
 
+        // Earlier migrations query purchased tickets before this column is added
+        if (Craft::$app->getDb()->columnExists('{{%events_purchased_tickets}}', 'seats')) {
+            $this->query->addSelect(['events_purchased_tickets.seats']);
+        }
+
         if (isset($this->eventId)) {
             $this->subQuery->andWhere(Db::parseParam('events_purchased_tickets.eventId', $this->eventId));
         }

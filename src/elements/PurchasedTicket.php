@@ -287,6 +287,7 @@ class PurchasedTicket extends Element
     public ?int $ticketTypeId = null;
     public ?int $lineItemId = null;
     public ?int $orderId = null;
+    public ?int $seats = null;
     // public ?string $ticketSku = null;
 
     private static array $_failedTitleFormats = [];
@@ -637,6 +638,8 @@ class PurchasedTicket extends Element
 
     public function beforeSave(bool $isNew): bool
     {
+        $this->_updateSeats($isNew);
+
         // Disabled purchased tickets don't hold a seat, so a save that adds an enabled, active one (a duplicate, or
         // enabling a disabled one) needs a seat, as restoring a cancelled purchased ticket does
         if (!$this->propagating && $this->enabled && $this->reservationStatus === self::RESERVATION_STATUS_ACTIVE && $this->eventId) {
@@ -678,6 +681,7 @@ class PurchasedTicket extends Element
         $purchasedTicketRecord->ticketTypeId = $this->ticketTypeId;
         $purchasedTicketRecord->orderId = $this->orderId;
         $purchasedTicketRecord->lineItemId = $this->lineItemId;
+        $purchasedTicketRecord->seats = $this->seats;
         $purchasedTicketRecord->checkedIn = (bool)$this->checkedIn;
         $purchasedTicketRecord->checkedInDate = $this->checkedInDate;
         $purchasedTicketRecord->reservationStatus = $this->reservationStatus;
@@ -790,6 +794,29 @@ class PurchasedTicket extends Element
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Sets the seats this purchased ticket takes from its ticket type, if it's new or has moved to another ticket type.
+     * Otherwise it keeps the seats it was sold with, even when the ticket type's Seats Per Ticket has changed since.
+     */
+    private function _updateSeats(bool $isNew): void
+    {
+        $stored = !$isNew && $this->id ? (new Query())
+            ->select(['ticketTypeId', 'seats'])
+            ->from('{{%events_purchased_tickets}}')
+            ->where(['id' => $this->id])
+            ->one() : null;
+
+        $hasMoved = $stored && $this->ticketTypeId && (int)$stored['ticketTypeId'] !== $this->ticketTypeId && (int)$stored['seats'] === $this->seats;
+
+        if ($this->seats === null || $hasMoved) {
+            $this->seats = max(1, (int)(new Query())
+                ->select(['seatsPerTicket'])
+                ->from('{{%events_ticket_types}}')
+                ->where(['id' => $this->ticketTypeId])
+                ->scalar());
+        }
+    }
 
     private function _getFieldLayoutTicketType(): ?TicketType
     {

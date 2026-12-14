@@ -496,9 +496,7 @@ class Ticket extends Purchasable
     public function getPurchasedTicketsCount(): int
     {
         // Counts are memoised and loaded for the whole query result, as availability is often checked per ticket.
-        $count = Events::$plugin->getPurchasedTickets()->getMemoisedCount('ticketId', $this);
-
-        return $count * max(1, $this->getType()?->seatsPerTicket ?? 1);
+        return Events::$plugin->getPurchasedTickets()->getMemoisedCount('ticketId', $this);
     }
 
     private function getTicketTypeCapacityLimit(): int

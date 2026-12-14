@@ -79,7 +79,7 @@ $definitions = [
     'events_ticket_types' => 'id integer primary key, capacity integer, "seatsPerTicket" integer',
     'events_tickets' => 'id integer primary key, "eventId" integer, "sessionId" integer, "typeId" integer',
     'elements' => 'id integer primary key, enabled boolean, "dateDeleted" timestamp',
-    'events_purchased_tickets' => 'id integer primary key, "eventId" integer, "sessionId" integer, "ticketId" integer, "ticketTypeId" integer, "orderId" integer, "lineItemId" integer, "reservationStatus" text',
+    'events_purchased_tickets' => 'id integer primary key, "eventId" integer, "sessionId" integer, "ticketId" integer, "ticketTypeId" integer, "orderId" integer, "lineItemId" integer, seats integer, "reservationStatus" text',
 ];
 foreach ($definitions as $table => $definition) {
     $db->createCommand("CREATE TABLE $table ($definition)")->execute();

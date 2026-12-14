@@ -12,6 +12,8 @@ For example, if a ticket type has 12 seats remaining, its session has 8 seats re
 
 For tickets that admit more than one person, `ticket.stock` reports the number of whole tickets available to purchase. `ticket.remainingSeats` reports the remaining seats. For example, nine remaining seats allow two tickets that each admit four people. The control panel’s Available column continues to show seats.
 
+Each purchased ticket keeps the number of seats it was sold with. Changing **Seats Per Ticket** on a ticket type that already has sales only affects tickets sold afterwards, and deleting the ticket type doesn’t release its seats.
+
 Purchased counts only include **active** purchased tickets. Cancelled reservations are kept for reporting, but no longer consume capacity.
 
 ## Ticket Type Capacity

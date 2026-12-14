@@ -85,6 +85,7 @@ class TicketMcpTools
             }
         }
 
+        $soldTickets = $purchasedTickets->getPurchasedTicketElementCountsForTickets($tickets->ids()->all());
         $capacity = $this->_limit($event->capacity);
         $purchasedSeats = $event->getPurchasedSeatsCount();
         $eventRemaining = $capacity !== null ? max(0, $capacity - $purchasedSeats) : null;
@@ -100,7 +101,7 @@ class TicketMcpTools
                 'remainingSeats' => $this->_remainingAcrossSessions($allSessions->all(), $tickets->all(), $eventRemaining),
                 'pendingTicketUpdates' => $event->hasPendingTicketChanges(),
             ],
-            'sessions' => array_values(array_map(function(Session $session) use ($tickets, $ticketTypes, $eventRemaining) {
+            'sessions' => array_values(array_map(function(Session $session) use ($tickets, $ticketTypes, $soldTickets, $eventRemaining) {
                 $sessionTickets = $tickets->filter(fn(Ticket $ticket) => $ticket->sessionId === $session->id)->all();
 
                 return [
@@ -113,7 +114,7 @@ class TicketMcpTools
                     'purchasedSeats' => $session->getPurchasedSeatsCount(),
                     'remainingSeats' => $this->_sessionRemaining($session, $sessionTickets, $eventRemaining),
                     'tickets' => array_values(array_map(
-                        fn(Ticket $ticket) => $this->_ticketSales($ticket, $ticketTypes[$ticket->typeId]),
+                        fn(Ticket $ticket) => $this->_ticketSales($ticket, $ticketTypes[$ticket->typeId], $soldTickets[$ticket->id] ?? 0),
                         array_filter($sessionTickets, fn(Ticket $ticket) => isset($ticketTypes[$ticket->typeId])),
                     )),
                 ];
@@ -370,9 +371,8 @@ class TicketMcpTools
         ], filterNulls: false);
     }
 
-    private function _ticketSales(Ticket $ticket, TicketType $ticketType): array
+    private function _ticketSales(Ticket $ticket, TicketType $ticketType, int $soldTickets): array
     {
-        $seatsPerTicket = max(1, $ticketType->seatsPerTicket);
         $unlimited = $this->_isUnlimited($ticket);
 
         return [
@@ -382,9 +382,9 @@ class TicketMcpTools
             'ticketType' => $ticketType->title,
             'status' => $ticket->getStatus(),
             'price' => $ticketType->getPrice(),
-            'seatsPerTicket' => $seatsPerTicket,
+            'seatsPerTicket' => max(1, $ticketType->seatsPerTicket),
             'capacity' => $unlimited ? null : $ticket->getCapacity(),
-            'soldTickets' => intdiv($ticket->getPurchasedTicketsCount(), $seatsPerTicket),
+            'soldTickets' => $soldTickets,
             'soldSeats' => $ticket->getPurchasedTicketsCount(),
             'remainingTickets' => $unlimited ? null : $ticket->getStock(),
             'remainingSeats' => $unlimited ? null : $ticket->getRemainingSeats(),

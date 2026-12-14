@@ -100,8 +100,9 @@ $clear = static function(Order $order): void {
     }
 };
 
-// Used seats as the capacity check has always counted them: every active, enabled, untrashed purchase of the events,
-// weighted by its ticket type's current seats per ticket (at least one, and one when the type is missing).
+// Used seats as the capacity check counts them: the stored seats of every active, enabled, untrashed purchase of the
+// events. A purchase without any uses its ticket type's current seats per ticket (at least one, and one when the type is
+// missing).
 $expected = static function(array $eventIds): array {
     $weights = [];
 
@@ -118,7 +119,7 @@ $expected = static function(array $eventIds): array {
         }
 
         foreach ($used as $key => $counts) {
-            $used[$key][(int)$row[$key]] = ($counts[(int)$row[$key]] ?? 0) + ($weights[(int)$row['ticketTypeId']] ?? 1);
+            $used[$key][(int)$row[$key]] = ($counts[(int)$row[$key]] ?? 0) + (int)($row['seats'] ?? $weights[(int)$row['ticketTypeId']] ?? 1);
         }
     }
 
@@ -180,12 +181,15 @@ try {
     $app->elements->deleteElement($trashed);
     $untyped = $purchase($tickets[4]);
     $app->db->createCommand()->update('{{%events_purchased_tickets}}', ['ticketTypeId' => null], ['id' => $untyped->id])->execute();
+    $unstored = [$purchase($tickets[1]), $purchase($tickets[1]), $purchase($tickets[4])];
+    $app->db->createCommand()->update('{{%events_purchased_tickets}}', ['seats' => null], ['id' => array_column($unstored, 'id')])->execute();
+    $app->db->createCommand()->update('{{%events_purchased_tickets}}', ['ticketTypeId' => null], ['id' => $unstored[2]->id])->execute();
     $purchase($otherTickets[0]);
     $purchase($otherTickets[0]);
 
     $ids = [$event->id, $other->id];
     $want = $normalize($expected($ids));
-    $check($want['eventId'][$event->id] === 4 + 6 + 1 + 1 && $want['eventId'][$other->id] === 4, 'The fixture covers active, cancelled, disabled, trashed, multi-seat and untyped purchases: ' . json_encode($want));
+    $check($want['eventId'][$event->id] === 4 + 6 + 1 + 3 + 6 + 1 && $want['eventId'][$other->id] === 4, 'The fixture covers active, cancelled, disabled, trashed, multi-seat and untyped purchases, with and without stored seats: ' . json_encode($want));
 
     foreach ([false, true] as $lock) {
         $got = $normalize($state->invoke(null, [...$tickets, ...$otherTickets], $lock)['used']);
@@ -193,7 +197,7 @@ try {
     }
 
     // A cart that exactly fills the remaining capacity is accepted, one more seat is refused.
-    $app->db->createCommand()->update('{{%events_events}}', ['capacity' => 12 + 3], ['id' => $event->id])->execute();
+    $app->db->createCommand()->update('{{%events_events}}', ['capacity' => 21 + 3], ['id' => $event->id])->execute();
     $check(TicketCapacity::getOrderErrors($cart([$tickets[2], $tickets[3]], 1)) === [] && TicketCapacity::getOrderErrors($cart([$tickets[1]], 1)) === [], 'A cart that fits the remaining seats must be accepted.');
     $check(TicketCapacity::getOrderErrors($cart([$tickets[1], $tickets[0]], 1)) !== [], 'A cart one seat over the remaining capacity must be refused.');
 } finally {

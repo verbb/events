@@ -5,6 +5,7 @@
 ### Added
 - Added the `allDay` session query param.
 - Added `verbb\events\elements\PurchasedTicket::getFirstName()`, `getLastName()` and `getEmail()`, so purchased tickets have `firstName`, `lastName` and `email`.
+- Added `verbb\events\elements\PurchasedTicket::$seats`.
 
 ### Changed
 - Improved the performance of ticket capacity checks on cart updates, checkout and purchased ticket restores for events with many purchased tickets. Used seats are now counted in the database and shared across the checks in a request.
@@ -27,6 +28,7 @@
 - Fixed cancelled tickets being included in ticket PDF downloads and in PDFs attached to order emails.
 - Fixed a ticket check-in or check-out that overlapped a cancellation or refund restoring the cancelled ticket and retaking its seat.
 - Fixed purchased tickets moved to another order in the control panel keeping the old order’s line item, which broke their download link and let a refund of the old order cancel them.
+- Fixed seats already sold changing when a ticket type’s Seats Per Ticket was edited, or the ticket type was permanently deleted, which could oversell an event. Purchased tickets now keep the number of seats they were sold with.
 - Fixed duplicating a purchased ticket, or enabling a disabled one, ignoring event, session and ticket type capacity.
 - Fixed the purchased ticket edit page suggesting that disabled purchased tickets keep their seat.
 - Fixed `checkedIn(false)` (including the GraphQL `checkedIn: false` argument) not returning purchased tickets that had never been checked in.

@@ -108,10 +108,27 @@ class PurchasedTickets extends Component
     }
 
     /**
-     * Returns the active purchase count for a ticket (`ticketId`), or the purchased seats for a session (`sessionId`)
-     * or event (`eventId`). Unknown counts are loaded together with the rest of the element's query result, as lazy
-     * eager loading would, and kept outside database transactions until `clearCountCaches()`. The single-ID methods
-     * above always query.
+     * Returns the active purchase counts for several tickets, keyed by ticket ID. Tickets without any are left out.
+     *
+     * @internal
+     */
+    public function getPurchasedTicketElementCountsForTickets(array $ticketIds): array
+    {
+        if (!$ticketIds) {
+            return [];
+        }
+
+        return array_map('intval', $this->_activePurchasedTicketElementsQuery()
+            ->select(['pt.ticketId', 'total' => new Expression('COUNT(*)')])
+            ->andWhere(['pt.ticketId' => $ticketIds])
+            ->groupBy(['pt.ticketId'])
+            ->pairs());
+    }
+
+    /**
+     * Returns the purchased seats for a ticket (`ticketId`), session (`sessionId`) or event (`eventId`). Unknown counts
+     * are loaded together with the rest of the element's query result, as lazy eager loading would, and kept outside
+     * database transactions until `clearCountCaches()`. The single-ID methods above always query.
      *
      * @internal
      */
@@ -643,14 +660,7 @@ class PurchasedTickets extends Component
 
     private function _fetchCounts(string $column, array $ids): array
     {
-        // Tickets count purchased ticket elements; sessions and events count the seats those tickets hold.
-        if ($column === 'ticketId') {
-            $query = $this->_activePurchasedTicketElementsQuery()
-                ->andWhere(['pt.ticketId' => $ids])
-                ->select(['total' => new Expression('COUNT(*)')]);
-        } else {
-            $query = $this->_purchasedSeatsCountQuery([$column => $ids]);
-        }
+        $query = $this->_purchasedSeatsCountQuery([$column => $ids]);
 
         // `pairs()` keys by the first selected column.
         return $query
@@ -665,10 +675,19 @@ class PurchasedTickets extends Component
             $query->andWhere(["pt.$column" => $value]);
         }
 
-        if (Craft::$app->getDb()->columnExists('{{%events_ticket_types}}', 'seatsPerTicket')) {
+        $db = Craft::$app->getDb();
+
+        if ($db->columnExists('{{%events_ticket_types}}', 'seatsPerTicket')) {
+            $seats = 'CASE WHEN COALESCE([[tt.seatsPerTicket]], 0) < 1 THEN 1 ELSE [[tt.seatsPerTicket]] END';
+
+            // Purchased tickets keep the seats they were sold with. Ones added directly to the database may not have any.
+            if ($db->columnExists(PurchasedTicketRecord::tableName(), 'seats')) {
+                $seats = "COALESCE([[pt.seats]], $seats)";
+            }
+
             $query
                 ->leftJoin(['tt' => '{{%events_ticket_types}}'], '[[pt.ticketTypeId]] = [[tt.id]]')
-                ->select([new Expression('SUM(CASE WHEN COALESCE([[tt.seatsPerTicket]], 0) < 1 THEN 1 ELSE [[tt.seatsPerTicket]] END) AS total')]);
+                ->select([new Expression("SUM($seats) AS total")]);
         } else {
             $query->select([new Expression('COUNT([[pt.id]]) AS total')]);
         }

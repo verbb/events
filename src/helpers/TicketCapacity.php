@@ -104,6 +104,7 @@ class TicketCapacity
                         'ticketTypeId' => (int)$metadata['typeId'],
                         'orderId' => $order->id,
                         'lineItemId' => $line->id,
+                        'seats' => max(1, (int)$metadata['seatsPerTicket']),
                     ]);
 
                     // Purchased tickets use the ticket type's field layout, so they start with its values. Line item
@@ -153,7 +154,8 @@ class TicketCapacity
 
         $state = self::_state([$ticket], $lock);
 
-        return self::_fits([$ticket->id => 1], $state);
+        // A purchased ticket takes back the seats it was sold with, whatever its ticket type's Seats Per Ticket is now
+        return self::_fits([$ticket->id => 1], $state, $purchase->seats);
     }
 
     /**
@@ -248,20 +250,31 @@ class TicketCapacity
 
         // PostgreSQL can't lock a grouped query, so lock the same rows in a subquery and group that.
         if ($lock && Craft::$app->getDb()->getIsPgsql()) {
-            $command = $reservations->select(['pt.eventId', 'pt.sessionId', 'pt.ticketId', 'pt.ticketTypeId', 'pt.reservationStatus', 'el.enabled', 'el.dateDeleted'])->createCommand();
+            $command = $reservations->select(['pt.eventId', 'pt.sessionId', 'pt.ticketId', 'pt.ticketTypeId', 'pt.seats', 'pt.reservationStatus', 'el.enabled', 'el.dateDeleted'])->createCommand();
             $reservations = (new Query())->from(['r' => '(' . $command->getSql() . ' FOR UPDATE)'])->addParams($command->params);
             $pt = $el = 'r';
             $lock = false;
         }
 
-        // Count active purchases per pool and ticket type in the database rather than loading every purchase row.
+        // Add up the seats active purchases hold per pool in the database rather than loading every purchase row.
+        // Purchases without stored seats (added directly to the database) use their ticket type's current value.
+        $active = "[[$pt.reservationStatus]] = :activeReservation AND [[$el.enabled]] = TRUE AND [[$el.dateDeleted]] IS NULL";
         $rows = self::_rows($reservations
-            ->select(["$pt.eventId", "$pt.sessionId", "$pt.ticketId", "$pt.ticketTypeId", 'purchases' => new Expression("SUM(CASE WHEN [[$pt.reservationStatus]] = :activeReservation AND [[$el.enabled]] = TRUE AND [[$el.dateDeleted]] IS NULL THEN 1 ELSE 0 END)", [':activeReservation' => PurchasedTicket::RESERVATION_STATUS_ACTIVE])])
+            ->select([
+                "$pt.eventId",
+                "$pt.sessionId",
+                "$pt.ticketId",
+                "$pt.ticketTypeId",
+                'seats' => new Expression("SUM(CASE WHEN $active THEN COALESCE([[$pt.seats]], 0) ELSE 0 END)"),
+                'unweighted' => new Expression("SUM(CASE WHEN $active AND [[$pt.seats]] IS NULL THEN 1 ELSE 0 END)"),
+            ])
+            ->addParams([':activeReservation' => PurchasedTicket::RESERVATION_STATUS_ACTIVE])
             ->groupBy(["$pt.eventId", "$pt.sessionId", "$pt.ticketId", "$pt.ticketTypeId"]), $lock);
         $weights = [];
+        $unweightedTypeIds = array_column(array_filter($rows, static fn($row) => (int)$row['unweighted'] > 0), 'ticketTypeId');
 
-        if ($rows) {
-            foreach (self::_rows((new Query())->select(['id', 'seatsPerTicket'])->from('{{%events_ticket_types}}')->where(['id' => array_values(array_unique(array_column($rows, 'ticketTypeId')))])->orderBy(['id' => SORT_ASC]), $lock) as $row) {
+        if ($unweightedTypeIds) {
+            foreach (self::_rows((new Query())->select(['id', 'seatsPerTicket'])->from('{{%events_ticket_types}}')->where(['id' => array_values(array_unique($unweightedTypeIds))])->orderBy(['id' => SORT_ASC]), $lock) as $row) {
                 $weights[(int)$row['id']] = max(1, (int)$row['seatsPerTicket']);
             }
         }
@@ -269,11 +282,11 @@ class TicketCapacity
         $used = ['eventId' => [], 'sessionId' => [], 'ticketId' => []];
 
         foreach ($rows as $row) {
-            if (!(int)$row['purchases']) {
+            $seats = (int)$row['seats'] + (int)$row['unweighted'] * ($weights[(int)$row['ticketTypeId']] ?? 1);
+
+            if (!$seats) {
                 continue;
             }
-
-            $seats = (int)$row['purchases'] * ($weights[(int)$row['ticketTypeId']] ?? 1);
 
             foreach ($used as $key => $counts) {
                 $id = (int)$row[$key];
@@ -296,7 +309,7 @@ class TicketCapacity
         return self::_fits($quantities, $state) ? [] : [Craft::t('events', 'There are not enough remaining seats for all tickets in this order. Please update your cart.')];
     }
 
-    private static function _fits(array $quantities, array $state): bool
+    private static function _fits(array $quantities, array $state, ?int $seatsPerTicket = null): bool
     {
         $demand = ['eventId' => [], 'sessionId' => [], 'ticketId' => []];
         $limits = $demand;
@@ -308,7 +321,7 @@ class TicketCapacity
                 return false;
             }
 
-            $seats = $quantity * max(1, (int)$row['seatsPerTicket']);
+            $seats = $quantity * max(1, $seatsPerTicket ?? (int)$row['seatsPerTicket']);
 
             foreach (['eventId' => 'eventCapacity', 'sessionId' => 'sessionCapacity', 'ticketId' => 'ticketCapacity'] as $key => $limit) {
                 $poolId = (int)($key === 'ticketId' ? $id : $row[$key]);

@@ -1691,8 +1691,7 @@ class Event extends Element
             $remaining = null;
 
             if ($ticketType?->capacity !== null) {
-                $purchased = ($counts[$row['id']] ?? 0) * max(1, $ticketType->seatsPerTicket);
-                $remaining = max(0, $ticketType->capacity - $purchased);
+                $remaining = max(0, $ticketType->capacity - ($counts[$row['id']] ?? 0));
             }
 
             $events[$row['eventId']]->_ticketTypeRemainingSeats[$row['sessionId']][] = $remaining;

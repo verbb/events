@@ -88,6 +88,7 @@ class Install extends Migration
             'ticketTypeId' => $this->integer(),
             'orderId' => $this->integer(),
             'lineItemId' => $this->integer(),
+            'seats' => $this->integer(),
             'checkedIn' => $this->boolean(),
             'checkedInDate' => $this->dateTime(),
             'reservationStatus' => $this->string(32)->notNull()->defaultValue('active'),

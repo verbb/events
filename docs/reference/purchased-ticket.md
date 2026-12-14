@@ -94,6 +94,14 @@ The ID of the line item where the ticket was originally purchased from.
 :::
 
 ::: reference
+### `seats`
+
+**Type:** `int|null`
+
+The number of seats the purchased ticket takes, from its ticket type’s **Seats Per Ticket** when it was sold. Changing the ticket type later doesn’t change it.
+:::
+
+::: reference
 ### `firstName`
 
 **Type:** `string|null`
