@@ -4,7 +4,7 @@ Events has support for ICS files for single events, entire event types, or for [
 For each Event Type, you can define some additional properties for the ICS feeds:
 
 **Forced ICS Event Timezone**
-Choose a timezone that will be forced upon exported ICS event dates. All events will be forced to this provided timezone.
+Choose the time zone for the dates on the calendar events returned by `event.getIcsEvent()` and `session.getIcsEvent()`, for when you build your own ICS export. It doesn’t change the ICS files and feeds that Events generates, which always use UTC so that calendars show each session at the right time wherever the reader is.
 
 **ICS Description Field**
 Set the field to be used for event description when exporting ICS file.

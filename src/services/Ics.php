@@ -38,6 +38,10 @@ class Ics extends Component
         }
 
         $calendarExport = new CalendarExport(new CalendarStream(), new Formatter());
+
+        // Write absolute UTC times (`20270310T150000Z`). The library's default writes floating times with no zone, which
+        // calendars show at the same wall-clock time in whatever time zone they're in.
+        $calendarExport->setDateTimeFormat('utc');
         $calendarExport->addCalendar($calendar);
 
         return $calendarExport->getStream();
@@ -78,14 +82,15 @@ class Ics extends Component
         // See if we need to override the timezone for events
         $icsTimezone = $eventType->icsTimezone ?? '';
 
-        if ($icsTimezone == '') {
-            $startDate = $element->startDate;
-            $endDate = $element->endDate;
-        } else {
+        // Clone the dates, as both the time zone change and the UTC export change the objects they're given
+        $startDate = clone $element->startDate;
+        $endDate = clone $element->endDate;
+
+        if ($icsTimezone != '') {
             $timezone = new DateTimeZone($icsTimezone);
 
-            $startDate = $element->startDate->setTimeZone($timezone);
-            $endDate = $element->endDate->setTimeZone($timezone);
+            $startDate->setTimeZone($timezone);
+            $endDate->setTimeZone($timezone);
         }
 
         $icsEvent = (new CalendarEvent())

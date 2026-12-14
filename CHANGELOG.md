@@ -31,6 +31,7 @@
 - Fixed `resave/events-tickets` failing for tickets of events in the trash. These tickets are now skipped until their event is restored.
 - Fixed monthly recurring sessions starting on the 29th, 30th or 31st, or on a fifth weekday, being created in the following month. Shorter months now use their last day or last weekday.
 - Fixed weekly and monthly recurring sessions ending an hour early or late when the first session spans a daylight saving change.
+- Fixed ICS exports writing session times without a time zone, which showed them at the wrong time in calendars set to a different time zone. Times are now exported in UTC, so the Forced ICS Event Timezone setting only applies to custom exports that use `getIcsEvent()`.
 - Fixed GraphQL errors when using the `allDay` session argument, the `ticketTypeId` ticket argument, the `userId` purchased ticket argument, or the `firstName`, `lastName` and `email` purchased ticket fields.
 - Fixed GraphQL errors when querying the `allDay` event field, `quantity` ticket field or `user` purchased ticket field.
 - Fixed Klaviyo Connect order events losing line item IDs, options and pricing details for tickets.

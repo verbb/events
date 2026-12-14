@@ -41,7 +41,7 @@ return [
   'Check in Template' => 'Check in Template',
   'Check In URL' => 'Check In URL',
   'Check out' => 'Check out',
-  'Choose a timezone that will be forced upon exported ICS event dates.' => 'Choose a timezone that will be forced upon exported ICS event dates.',
+  'Choose the time zone for dates returned by `getIcsEvent()`, for custom ICS exports. The ICS files and feeds that Events generates always use UTC.' => 'Choose the time zone for dates returned by `getIcsEvent()`, for custom ICS exports. The ICS files and feeds that Events generates always use UTC.',
   'Choose which sites this event type should be available in, and configure the site-specific settings.' => 'Choose which sites this event type should be available in, and configure the site-specific settings.',
   'Choose which status filter should be selected by default on the Events index.' => 'Choose which status filter should be selected by default on the Events index.',
   'Close' => 'Close',
