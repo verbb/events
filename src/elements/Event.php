@@ -1249,7 +1249,14 @@ class Event extends Element
             $record->postDate = $this->postDate;
             $record->expiryDate = $this->expiryDate;
             $record->typeId = $this->typeId;
-            $record->ticketsCache = $this->ticketsCache;
+
+            // Ticket updates store the cache key directly, outside Craft's change tracking, so an event loaded before
+            // an update (such as a draft being applied) must not write its older key back.
+            if ($record->getIsNewRecord()) {
+                $record->ticketsCache = $this->ticketsCache;
+            } else {
+                $this->ticketsCache = $record->ticketsCache;
+            }
 
             // We want to always have the same date as the element table, based on the logic for updating these in the element service i.e resaving
             $record->dateUpdated = $this->dateUpdated;
