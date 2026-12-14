@@ -165,6 +165,7 @@ class Ticket extends Purchasable
     private ?Session $_session = null;
     private ?TicketType $_type = null;
     private ?int $_storeSiteId = null;
+    private ?bool $_enabledBeforeFallback = null;
 
 
     // Public Methods
@@ -194,6 +195,7 @@ class Ticket extends Purchasable
 
         // Protect against an invalid event/session/type - these must be set to be purchasable
         if (!$this->getEvent() || !$this->getSession() || !$this->getType()) {
+            $this->_enabledBeforeFallback = $this->enabled;
             $this->enabled = false;
             $this->title = sprintf('%s %s', static::displayName(), $this->id);
         }
@@ -787,6 +789,12 @@ class Ticket extends Purchasable
 
         if (!$this->sku) {
             $this->sku = StringHelper::randomString(10);
+        }
+
+        // `init()` disables tickets whose session or ticket type can't be loaded, for example while it's in the trash.
+        // Keep that out of the database, so the ticket is back on sale when the session or ticket type is restored.
+        if ($this->_enabledBeforeFallback !== null && $this->enabled === false) {
+            $this->enabled = $this->_enabledBeforeFallback;
         }
 
         // Set the field layout

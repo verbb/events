@@ -47,6 +47,7 @@
 - Fixed eager-loaded event tickets not following the session and ticket type order.
 - Fixed `Session::getTickets()` and `TicketType::getTickets()` missing unavailable tickets after `getIsAvailable()` or `getAvailableTickets()` was called on the same session or ticket type.
 - Fixed cached ticket listings for an event not updating when ticket updates created or disabled tickets.
+- Fixed tickets staying disabled after restoring a session or ticket type if they were resaved while it was in the trash.
 - Fixed capacity, allowed quantity and seats per ticket inputs saving non-integer text such as “1,000” or “unlimited” as a different number. They now show a validation error.
 - Fixed an error when saving sessions, tickets or purchased tickets whose title format rendered more than 255 characters. Their titles are now cut to fit.
 - Fixed Commerce’s order editor listing and searching tickets by an outdated title after their ticket type, session, event or Ticket Title Format changed. ([#182](https://github.com/verbb/events/issues/182))
