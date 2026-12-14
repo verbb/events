@@ -207,11 +207,16 @@ class TicketQuery extends PurchasableQuery
         $this->_applySessionAndTypeJoins($this->query);
         $this->_applySessionAndTypeJoins($this->subQuery);
 
-        // Order by the sortOrder values from the joined owners.
-        $this->query->orderBy([
+        // Order by the sortOrder values from the joined owners, with the ticket ID breaking ties. The subquery needs the
+        // same order, because it applies `limit` and `offset`: Craft doesn't order it once the main query has an order.
+        $orderBy = [
             'sessionOwners.sortOrder' => SORT_ASC,
             'typeOwners.sortOrder' => SORT_ASC,
-        ]);
+            'elements.id' => SORT_ASC,
+        ];
+
+        $this->query->orderBy($orderBy);
+        $this->subQuery->orderBy($orderBy);
 
         $this->_applyHasEventParam();
 
