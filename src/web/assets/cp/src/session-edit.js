@@ -134,9 +134,10 @@ Craft.Events.SessionEdit = Garnish.Base.extend({
             return;
         }
 
-        // Offset in seconds
-        const startOffset = Math.floor((startDate - this.currentStartDate) / 1000);
-        const endOffset = Math.floor((endDate - this.currentEndDate) / 1000);
+        // Offset in seconds, as the change to the date and time shown, so a move across a daylight saving change
+        // doesn't shift the other occurrences by an hour
+        const startOffset = Math.floor(this.getWallClockDifference(this.currentStartDate, startDate) / 1000);
+        const endOffset = Math.floor(this.getWallClockDifference(this.currentEndDate, endDate) / 1000);
 
         this.$startDateOffsetInput.val(startOffset);
         this.$endDateOffsetInput.val(endOffset);
@@ -166,8 +167,8 @@ Craft.Events.SessionEdit = Garnish.Base.extend({
         }
 
         // Calculate the differences
-        let startDiff = startDate - this.currentStartDate;
-        let endDiff = endDate - this.currentEndDate;
+        let startDiff = this.getWallClockDifference(this.currentStartDate, startDate);
+        let endDiff = this.getWallClockDifference(this.currentEndDate, endDate);
 
         let startMessage = this.getDifferenceMessage(startDiff, 'start');
         let endMessage = this.getDifferenceMessage(endDiff, 'finish');
@@ -318,6 +319,18 @@ Craft.Events.SessionEdit = Garnish.Base.extend({
             $(this.$monthlyRepeatSelect).append(new Option(option1, 'onDate'));
             $(this.$monthlyRepeatSelect).append(new Option(option2, 'onDay'));
         }
+    },
+
+    getWallClockDifference(from, to) {
+        // A session without a date yet has nothing to compare
+        if (!from || !to) {
+            return to - from;
+        }
+
+        // Compare the dates and times as shown, ignoring any daylight saving change between them
+        const wallClock = (date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds());
+
+        return wallClock(to) - wallClock(from);
     },
 
     getDate($el) {

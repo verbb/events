@@ -50,6 +50,7 @@
 - Fixed “This and all future occurrences” skipping or wrongly moving occurrences when an occurrence was moved by a day or more.
 - Fixed editing a recurring session for all, future or a range of occurrences not copying Capacity or All Day to the other sessions.
 - Fixed “All occurrences” and the other occurrence ranges skipping disabled occurrences when editing or deleting recurring sessions.
+- Fixed moving a recurring session’s occurrence across a daylight saving change shifting the other occurrences’ times by an hour.
 - Fixed weekly and monthly recurring sessions ending an hour early or late when the first session spans a daylight saving change.
 - Fixed ICS exports writing session times without a time zone, which showed them at the wrong time in calendars set to a different time zone. Times are now exported in UTC, so the Forced ICS Event Timezone setting only applies to custom exports that use `getIcsEvent()`.
 - Fixed ICS exports using `craft\elements\db\ElementQuery` as the location or description when the chosen field was a relation or Addresses field. They now use the related elements’ titles or the address.
