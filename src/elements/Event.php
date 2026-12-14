@@ -218,7 +218,9 @@ class Event extends Element
             $elementQuery->andWith('ticketTypes');
         } elseif (in_array($attribute, ['eventCapacitySummary', 'purchasedSeats', 'remainingSeats'], true)) {
             // `andWith()` appends one plan per call; a single array argument becomes one invalid nested plan.
-            $elementQuery->andWith('ticketTypes');
+            // Include disabled ticket types, as the tickets (and these columns outside the index) do, so Capacity and
+            // Remaining count the same ticket types.
+            $elementQuery->andWith(['ticketTypes', ['status' => null]]);
             $elementQuery->andWith('tickets');
         } else {
             parent::prepElementQueryForTableAttribute($elementQuery, $attribute);
