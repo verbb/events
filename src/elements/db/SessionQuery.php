@@ -287,7 +287,7 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
         $ownersCondition = [
             'and',
             '[[elements_owners.elementId]] = [[elements.id]]',
-            $this->ownerId ? ['elements_owners.ownerId' => $this->ownerId] : '[[elements_owners.ownerId]] = [[events_sessions.primaryOwnerId]]',
+            $this->ownerId && !$this->_isNegatedOwnerId($this->ownerId) ? ['elements_owners.ownerId' => $this->ownerId] : '[[elements_owners.ownerId]] = [[events_sessions.primaryOwnerId]]',
         ];
 
         $this->query
@@ -311,8 +311,13 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
             }
         }
 
+        // A negated owner matches by primary owner, like an unset owner, with the given owners excluded.
+        if ($this->ownerId && $this->_isNegatedOwnerId($this->ownerId)) {
+            $this->subQuery->andWhere($this->_ownerIdCondition('elements_owners.ownerId', $this->ownerId));
+        }
+
         if ($this->primaryOwnerId) {
-            $this->subQuery->andWhere(['events_sessions.primaryOwnerId' => $this->primaryOwnerId]);
+            $this->subQuery->andWhere($this->_ownerIdCondition('events_sessions.primaryOwnerId', $this->primaryOwnerId));
         }
 
         $this->query->leftJoin('{{%events_events}} events_events', '[[elements_owners.ownerId]] = [[events_events.id]]');
@@ -327,7 +332,7 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
         }
 
         if (isset($this->eventId)) {
-            $this->subQuery->andWhere(['events_sessions.primaryOwnerId' => $this->eventId]);
+            $this->subQuery->andWhere($this->_ownerIdCondition('events_sessions.primaryOwnerId', $this->eventId));
         }
 
         if (isset($this->startDate)) {
@@ -376,13 +381,13 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
     {
         $tags = [];
 
-        if ($this->primaryOwnerId) {
+        if ($this->primaryOwnerId && !$this->_isNegatedOwnerId($this->primaryOwnerId)) {
             foreach ($this->primaryOwnerId as $ownerId) {
                 $tags[] = "element::$ownerId";
             }
         }
 
-        if ($this->ownerId) {
+        if ($this->ownerId && !$this->_isNegatedOwnerId($this->ownerId)) {
             foreach ($this->ownerId as $ownerId) {
                 $tags[] = "element::$ownerId";
             }
@@ -405,11 +410,45 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
             return [$value];
         }
 
+        if ($negatedIds = $this->_getNegatedOwnerIds($value)) {
+            return ['not', ...$negatedIds];
+        }
+
         if (!is_array($value) || !ArrayHelper::isNumeric($value)) {
             throw new InvalidArgumentException();
         }
 
         return $value;
+    }
+
+    // Returns the IDs from a `'not 1'`, `'not 1, 2'` or `['not', 1, 2]` value, or null for any other value.
+    private function _getNegatedOwnerIds(mixed $value): ?array
+    {
+        if (is_string($value) && preg_match('/^not\s+(.+)$/i', trim($value), $match)) {
+            $value = ['not', ...array_map('trim', explode(',', $match[1]))];
+        }
+
+        if (!is_array($value) || !is_string($value[0] ?? null) || strtolower($value[0]) !== 'not') {
+            return null;
+        }
+
+        $ids = array_values(array_slice($value, 1));
+
+        return $ids && ArrayHelper::isNumeric($ids) ? $ids : null;
+    }
+
+    private function _isNegatedOwnerId(mixed $value): bool
+    {
+        return $this->_getNegatedOwnerIds($value) !== null;
+    }
+
+    private function _ownerIdCondition(string $column, mixed $value): array
+    {
+        if ($negatedIds = $this->_getNegatedOwnerIds($value)) {
+            return ['not', [$column => $negatedIds]];
+        }
+
+        return [$column => $value];
     }
 
     private function _applyHasEventParam(): void
