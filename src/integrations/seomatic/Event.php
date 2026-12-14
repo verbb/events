@@ -9,6 +9,7 @@ use Craft;
 use craft\base\ElementInterface;
 use craft\base\Model;
 use craft\elements\db\ElementQueryInterface;
+use craft\events\DefineHtmlEvent;
 
 use nystudio107\seomatic\assetbundles\seomatic\SeomaticAsset;
 use nystudio107\seomatic\helpers\PluginTemplate;
@@ -84,16 +85,17 @@ class Event implements SeoElementInterface
 
         // Install only for non-console Control Panel requests
         if ($request->getIsCpRequest() && !$request->getIsConsoleRequest()) {
-            // Events sidebar
-            Craft::$app->view->hook('events.edit.details', function($context) {
+            // Events sidebar. The event edit page is Craft's element editor, so add to its sidebar the way SEOmatic
+            // does for entries.
+            YiiEvent::on(EventElement::class, EventElement::EVENT_DEFINE_SIDEBAR_HTML, function(DefineHtmlEvent $event) {
                 $html = '';
 
                 Seomatic::$view->registerAssetBundle(SeomaticAsset::class);
 
-                $event = $context[self::getElementRefHandle()] ?? null;
+                $element = $event->sender;
 
-                if ($event !== null && $event->uri !== null) {
-                    Seomatic::$plugin->metaContainers->previewMetaContainers($event->uri, $event->siteId, true);
+                if ($element instanceof EventElement && $element->uri !== null) {
+                    Seomatic::$plugin->metaContainers->previewMetaContainers($element->uri, $element->siteId, true);
 
                     // Render our preview sidebar template
                     if (Seomatic::$settings->displayPreviewSidebar) {
@@ -101,7 +103,7 @@ class Event implements SeoElementInterface
                     }
                 }
 
-                return $html;
+                $event->html .= $html;
             });
         }
     }

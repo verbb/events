@@ -57,6 +57,7 @@
 - Fixed the `afterSaveEventType` event always reporting `isNew` as `false`.
 - Fixed the Feed Me mapping screen for events causing an error when ticket types exist, and removed the date and ticket fields that Events 3 can’t import.
 - Fixed Klaviyo Connect order events losing line item IDs, options and pricing details for tickets.
+- Fixed SEOmatic’s SEO Preview not showing in the event edit sidebar.
 
 ### Deprecated
 - Deprecated the `allDay` event, `quantity` ticket and `user` purchased ticket GraphQL fields, which always return `null`.
