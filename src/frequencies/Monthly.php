@@ -43,38 +43,46 @@ class Monthly extends Frequency
 
     public function setNextRecurringDate(DateTime &$startDate, DateTime &$endDate, int $occurrences): void
     {
+        // Move to the first of the target month, so adding months to a 29th–31st can't overflow into the month after
+        $month = (clone $startDate)->modify('first day of +' . ($occurrences * $this->repeatCount) . ' months');
+
         if ($this->repeatDay === 'onDate') {
-            $dateModify = '+' . ($occurrences * $this->repeatCount) . ' months';
+            // Months without the start date's day (e.g. the 31st in April) use their last day instead
+            $day = min((int)$startDate->format('j'), (int)$month->format('t'));
+        } else {
+            // Get the current date's ordinal week value (e.g. `third monday`)
+            $ordinalWeekDay = $this->_getOrdinalWeek($startDate);
 
-            // Rather than calculate twice, record the different between start/end date so we can apply it after changing the start date
-            $interval = $startDate->diff($endDate);
+            // e.g. `third monday of March 2026`
+            $date = (clone $month)->modify($ordinalWeekDay . ' of ' . $month->format('F Y'));
 
-            $startDate->modify($dateModify);
+            // Months without a fifth weekday use their last one, rather than rolling into the next month
+            if ($date->format('Y-m') !== $month->format('Y-m')) {
+                $date = (clone $month)->modify('last ' . strtolower($startDate->format('l')) . ' of ' . $month->format('F Y'));
+            }
 
-            // Update the end date to reflect the same diff now that startDate has moved
-            $endDate = (clone $startDate)->add($interval);
-
-            return;
+            $day = (int)$date->format('j');
         }
-
-        // Get the current date's ordinal week value (e.g. `third monday`)
-        $ordinalWeekDay = $this->_getOrdinalWeek($startDate);
-
-        // e.g. `third monday of +2 months`
-        $dateModify = $ordinalWeekDay . ' of +' . ($occurrences * $this->repeatCount) . ' months';
-
-        // This modify will strip time off the date, so ensure we save and restore it
-        $hours = (int)$startDate->format('H');
-        $minutes = (int)$startDate->format('i');
-        $seconds = (int)$startDate->format('s');
 
         // Rather than calculate twice, record the difference between start/end date so we can apply it after changing the start date
         $interval = $startDate->diff($endDate);
+        $originalStartDate = clone $startDate;
 
-        $startDate->modify($dateModify)->setTime($hours, $minutes, $seconds);
+        // Only the date changes, so the start time is kept
+        $startDate->setDate((int)$month->format('Y'), (int)$month->format('n'), $day);
 
-        // Update the end date to reflect the same diff now that startDate has moved
-        $endDate = (clone $startDate)->add($interval);
+        // `setDate()` leaves a time in a spring-forward gap as it was (e.g. 02:30) while its timestamp is past the gap
+        // (03:30), so re-read the date from its timestamp before comparing or adding to it
+        $startDate->setTimestamp($startDate->getTimestamp());
+
+        if ($startDate->format('H:i:s') !== $originalStartDate->format('H:i:s')) {
+            // A start that lands in a spring-forward gap is moved past it by PHP, so its time changes. Keep the original
+            // length then, as adding the interval to the moved time can put the end before the start.
+            $endDate = (clone $startDate)->setTimestamp($startDate->getTimestamp() + $endDate->getTimestamp() - $originalStartDate->getTimestamp());
+        } else {
+            // Update the end date to reflect the same diff now that startDate has moved
+            $endDate = (clone $startDate)->add($interval);
+        }
     }
 
     public function getInputHtml(ElementInterface $element = null): string
