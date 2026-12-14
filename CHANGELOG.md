@@ -101,6 +101,7 @@
 - Fixed Feed Me imports of other element types failing when they map a field with the handle `tickets`.
 - Fixed Klaviyo Connect order events losing line item IDs, options and pricing details for tickets.
 - Fixed SEOmatic’s SEO Preview not showing in the event edit sidebar.
+- Fixed event draft autosaves saving every session of the event again after a session was added, duplicated or deleted, which could also put an unpublished event title into live session titles.
 
 ### Deprecated
 - Deprecated the `allDay` event, `quantity` ticket and `user` purchased ticket GraphQL fields, which always return `null`.

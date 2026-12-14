@@ -430,6 +430,7 @@ class Event extends Element
 
     private ?EventType $_eventType = null;
     private ?SessionCollection $_sessions = null;
+    private bool $_sessionsMarkedDirty = false;
     private ?NestedElementManager $_sessionManager = null;
     private ?TicketTypeCollection $_ticketTypes = null;
     private ?NestedElementManager $_ticketTypeManager = null;
@@ -460,6 +461,7 @@ class Event extends Element
             if (($values[$attribute] ?? null) === '*') {
                 // Keep the native field name and the nested manager's complete collection in sync.
                 $this->setDirtyAttributes(['sessions', 'allSessions']);
+                $this->_sessionsMarkedDirty = true;
                 unset($values[$attribute]);
             }
         }
@@ -811,6 +813,8 @@ class Event extends Element
 
     public function setSessions(SessionCollection|SessionQuery|array $sessions): void
     {
+        $this->_sessionsMarkedDirty = false;
+
         if ($sessions instanceof SessionQuery) {
             $this->_sessions = null;
 
@@ -826,6 +830,7 @@ class Event extends Element
             $this->_sessionManager = new NestedElementManager(Session::class, fn(Event $event) => self::createSessionQuery($event), [
                 'attribute' => 'allSessions', // TODO: can change this back to 'sessions' once we have a nested element manager provider in core.
                 'propagationMethod' => PropagationMethod::All,
+                'valueGetter' => fn(Event $event) => $event->_getSessionsToSave(),
                 'valueSetter' => fn($sessions) => $this->setSessions($sessions), // TODO: can change this back to 'sessions' once we have a nested element manager provider in core.
             ]);
         }
@@ -1275,7 +1280,15 @@ class Event extends Element
 
     public function afterPropagate(bool $isNew): void
     {
+        // Draft autosaves leave existing sessions alone, so save them once when publishing a draft that changed them, even
+        // if the page was reloaded since. Craft never reports an unpublished draft's attributes as modified.
+        if ($this->applyingDraft && ($this->getIsUnpublishedDraft() || $this->isAttributeModified('allSessions'))) {
+            $this->setDirtyAttributes(['sessions', 'allSessions']);
+        }
+
         $this->getSessionManager()->maintainNestedElements($this, $isNew);
+        $this->_sessionsMarkedDirty = false;
+
         $this->getTicketTypeManager()->maintainNestedElements($this, $isNew);
 
         parent::afterPropagate($isNew);
@@ -1686,6 +1699,21 @@ class Event extends Element
         }
 
         return $this->_ticketTypeRemainingSeats;
+    }
+
+    private function _getSessionsToSave(): SessionCollection|SessionQuery
+    {
+        // Nested sessions save themselves, so a draft autosave only has to write new sessions and their order.
+        // Applying a draft or creating an event still saves them all, as their titles can use the event's.
+        if (!$this->_sessionsMarkedDirty || !$this->getIsDraft() || $this->applyingDraft) {
+            return $this->getAllSessions();
+        }
+
+        // Craft saves every element in a collection, and only new or moved elements in a query's cached result.
+        $query = self::createSessionQuery($this)->status(null);
+        $query->setCachedResult($this->getAllSessions()->values()->all());
+
+        return $query;
     }
 
     private function _shouldSaveRevision(): bool
