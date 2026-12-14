@@ -862,6 +862,20 @@ class TicketType extends Element implements NestedElementInterface
             },
         ];
 
+        // Commerce refuses every quantity outside these limits, so they must describe a range that can be bought. Only check
+        // them when the ticket type itself is edited. Craft duplicates, reverts, restores and resaves in the essentials
+        // scenario, which must keep working for ticket types saved before this rule existed.
+        $editing = [self::SCENARIO_DEFAULT, self::SCENARIO_LIVE];
+        $rules[] = [['minQty', 'maxQty'], 'number', 'min' => 0, 'skipOnEmpty' => true, 'on' => $editing];
+        $rules[] = [
+            ['minQty'], function() {
+                if ($this->minQty && $this->maxQty && $this->minQty > $this->maxQty) {
+                    $this->addError('minQty', Craft::t('events', 'Minimum allowed quantity must not be greater than the maximum'));
+                }
+            },
+            'on' => $editing,
+        ];
+
         $rules[] = [['ownerId', 'primaryOwnerId', 'promotable'], 'safe'];
 
         return $rules;

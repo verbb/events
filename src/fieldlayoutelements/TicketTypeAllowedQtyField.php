@@ -35,6 +35,16 @@ class TicketTypeAllowedQtyField extends BaseNativeField
         return Craft::t('events', 'The minimum or maximum allowed quantity customers must purchase.');
     }
 
+    protected function errors(?ElementInterface $element = null): array
+    {
+        // The inputs post `minQty` and `maxQty`, so show their errors under the field
+        if (!$element) {
+            return [];
+        }
+
+        return array_merge($element->getErrors('minQty'), $element->getErrors('maxQty'));
+    }
+
     protected function inputHtml(ElementInterface $element = null, bool $static = false): ?string
     {
         if (!($element instanceof TicketType || $element instanceof PurchasedTicket)) {

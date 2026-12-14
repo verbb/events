@@ -52,6 +52,7 @@
 - Fixed cached ticket listings for an event not updating when ticket updates created or disabled tickets.
 - Fixed tickets staying disabled after restoring a session or ticket type if they were resaved while it was in the trash.
 - Fixed capacity, allowed quantity and seats per ticket inputs saving non-integer text such as “1,000” or “unlimited” as a different number. They now show a validation error.
+- Fixed ticket types accepting an Allowed Qty minimum greater than the maximum, or a negative limit, which made their tickets impossible to buy.
 - Fixed an error when saving sessions, tickets or purchased tickets whose title format rendered more than 255 characters. Their titles are now cut to fit.
 - Fixed Commerce’s order editor listing and searching tickets by an outdated title after their ticket type, session, event or Ticket Title Format changed. ([#182](https://github.com/verbb/events/issues/182))
 - Fixed `resave/events-tickets` not applying the event type’s Ticket SKU Format to existing tickets.

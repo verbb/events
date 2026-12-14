@@ -124,6 +124,7 @@ return [
   'Live' => 'Live',
   'Maximum allowed quantity' => 'Maximum allowed quantity',
   'Minimum allowed quantity' => 'Minimum allowed quantity',
+  'Minimum allowed quantity must not be greater than the maximum' => 'Minimum allowed quantity must not be greater than the maximum',
   'Monday' => 'Monday',
   'Monthly' => 'Monthly',
   'New event' => 'New event',
