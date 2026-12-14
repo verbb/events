@@ -124,7 +124,11 @@ class m240921_000000_events3 extends Migration
         }
 
         if (!$this->db->columnExists('{{%events_purchased_tickets}}', 'legacyTicketId')) {
-            $this->addColumn('{{%events_purchased_tickets}}', 'legacyTicketId', $this->string()->after('checkedInDate'));
+            // The steps below look up purchased tickets by this column for every Events 2 ticket, which reads the whole
+            // table each time without an index. It only holds an ID, and a full-length string can't be indexed on
+            // `utf8mb4` tables that still use MySQL's older `COMPACT` row format.
+            $this->addColumn('{{%events_purchased_tickets}}', 'legacyTicketId', $this->string(20)->after('checkedInDate'));
+            $this->createIndex(null, '{{%events_purchased_tickets}}', 'legacyTicketId', false);
         }
 
 
