@@ -14,6 +14,7 @@ use craft\commerce\elements\Order;
 use craft\commerce\events\OrderStatusEvent;
 use craft\commerce\events\RefundTransactionEvent;
 use craft\commerce\models\LineItem;
+use craft\commerce\records\Transaction as TransactionRecord;
 use craft\db\Query;
 use craft\db\Table as CraftTable;
 use craft\helpers\DateTimeHelper;
@@ -378,6 +379,12 @@ class PurchasedTickets extends Component
     public function onAfterRefundTransaction(RefundTransactionEvent $event): void
     {
         if (!Events::$plugin->getSettings()->cancelPurchasedTicketsOnRefund) {
+            return;
+        }
+
+        // Commerce raises this event for refunds the gateway rejected too. Only act on the statuses Commerce
+        // itself treats as a refund (see `OrdersController::actionTransactionRefund()`).
+        if (!in_array($event->refundTransaction->status, [TransactionRecord::STATUS_SUCCESS, TransactionRecord::STATUS_PROCESSING], true)) {
             return;
         }
 
