@@ -115,6 +115,23 @@ class PurchasedTicketsController extends Controller
                 throw new BadRequestHttpException('Invalid order ID.');
             }
 
+            // A ticket moved to another order leaves the old order's line item, which would otherwise keep it in that
+            // order's refunds and downloads. Use the new order's line item for the same ticket, if it has one.
+            if ($orderId !== $purchasedTicket->orderId) {
+                $lineItem = null;
+
+                foreach ($order->getLineItems() as $orderLineItem) {
+                    if ($purchasedTicket->ticketId && $orderLineItem->purchasableId === $purchasedTicket->ticketId) {
+                        $lineItem = $orderLineItem;
+
+                        break;
+                    }
+                }
+
+                $purchasedTicket->lineItemId = $lineItem?->id;
+                $purchasedTicket->setLineItem($lineItem);
+            }
+
             $purchasedTicket->orderId = $orderId;
             $purchasedTicket->setOrder($order);
         }
