@@ -29,6 +29,7 @@
 - Fixed upgrading from Events 2 setting each ticket type’s capacity to the ticket’s remaining quantity, which counted tickets sold before the upgrade twice.
 - Fixed upgrading from Events 2 not generating tickets for events that weren’t live on the primary site (for example expired, disabled or pending events), which left their purchased tickets and order line items without an Events 3 ticket. Sites that have already upgraded are repaired automatically.
 - Fixed purchased tickets that were in the trash when upgrading to 3.1.5 or later staying in the trash, where garbage collection would permanently delete them. They’re now restored as cancelled purchased tickets, including on sites that have already upgraded.
+- Fixed event types losing their thumbnail and card fields when project config from before Craft 5.9 was applied.
 - Fixed reverting an event to an earlier revision trashing the sessions and ticket types in that revision.
 - Fixed “Delete event for this site” overwriting the event’s content for that site with another site’s content. The action is no longer available.
 - Fixed resaving purchased tickets clearing their custom field values when their ticket type was in the trash or not available on the primary site.
