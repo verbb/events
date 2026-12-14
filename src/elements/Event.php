@@ -560,7 +560,9 @@ class Event extends Element
 
     public function canDeleteForSite(User $user): bool
     {
-        return Craft::$app->getElements()->canDelete($this, $user);
+        // An event exists on every site of its event type, so Craft's resave after deleting it for one site would
+        // recreate it there straight away from another site's content. Events can only be deleted from all sites.
+        return false;
     }
 
     public function createAnother(): ?ElementInterface
