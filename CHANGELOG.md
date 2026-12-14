@@ -52,6 +52,7 @@
 - Fixed an error when adding a ticket to the cart after its event had been deleted.
 - Fixed ticket updates staying queued forever when their event was deleted before the queue ran them, or when the update’s job was lost. Applying ticket updates again now queues a new update.
 - Fixed tickets never being generated for event types that aren’t enabled for the primary site.
+- Fixed sessions and ticket types that were changed while ticket updates were running being reported as up to date. The event now shows pending ticket updates afterwards, or queues another update when Apply Pending Ticket Updates is enabled.
 - Fixed events reporting pending ticket updates after a draft that was started before the last ticket update was applied.
 - Fixed `one()`, `limit` and `offset` on ticket queries returning tickets out of session and ticket type order after sessions or ticket types were reordered.
 - Fixed eager-loaded event tickets not following the session and ticket type order.

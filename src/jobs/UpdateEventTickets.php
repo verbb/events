@@ -2,6 +2,8 @@
 namespace verbb\events\jobs;
 
 use verbb\events\elements\Event;
+use verbb\events\elements\Session;
+use verbb\events\elements\TicketType;
 use verbb\events\Events;
 use verbb\events\models\EventTicketUpdate;
 use verbb\events\records\EventTicketUpdate as EventTicketUpdateRecord;
@@ -50,6 +52,7 @@ class UpdateEventTickets extends BaseJob
             return;
         }
 
+        $parentIds = $this->_getParentIds($event);
         $service->markRunning($update);
         $this->setProgress($queue, 0.05, Craft::t('events', 'Preparing ticket updates…'));
 
@@ -82,6 +85,16 @@ class UpdateEventTickets extends BaseJob
 
             throw $e;
         }
+
+        // An event saved while this ran was given this update, so with automatic updates on, its changes still need one.
+        // Comparing the IDs, regardless of order, means an update is only followed by another after a real change.
+        if (Events::$plugin->getSettings()->applyPendingTicketUpdates) {
+            $event = Event::find()->id((int)$this->eventId)->site('*')->unique()->status(null)->one();
+
+            if ($event && $this->_getParentIds($event) !== $parentIds) {
+                $service->queueUpdate($event);
+            }
+        }
     }
 
 
@@ -103,5 +116,17 @@ class UpdateEventTickets extends BaseJob
             ->where(['eventId' => $update->eventId])
             ->andWhere(['>', 'id', $update->id])
             ->exists();
+    }
+
+    private function _getParentIds(Event $event): array
+    {
+        $ids = array_merge(
+            Session::find()->eventId($event->id)->siteId($event->siteId)->ids(),
+            TicketType::find()->eventId($event->id)->siteId($event->siteId)->ids(),
+        );
+
+        sort($ids);
+
+        return $ids;
     }
 }

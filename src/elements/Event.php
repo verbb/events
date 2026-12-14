@@ -1027,18 +1027,7 @@ class Event extends Element
 
     public function getTicketCacheKey(): string
     {
-        $siteId = $this->_getTicketSiteId();
-
-        // We only need to update tickets when session or ticket types have been added or removed.
-        $sessionIds = Session::find()->eventId($this->id)->siteId($siteId)->ids();
-        $ticketTypeIds = TicketType::find()->eventId($this->id)->siteId($siteId)->ids();
-
-        // But, include tickets, in case they've been deleted through other means
-        $ticketIds = Ticket::find()->eventId($this->id)->ids();
-
-        $data = array_merge($sessionIds, $ticketTypeIds, $ticketIds);
-
-        return hash('sha256', Json::encode($data));
+        return $this->_createTicketCacheKey($this->_getTicketParentIds());
     }
 
     public function getSidebarHtml(bool $static): string
@@ -1080,6 +1069,9 @@ class Event extends Element
 
     public function updateTickets(?callable $onProgress = null): void
     {
+        // Read these before the sessions and ticket types, so anything that changes from here on is still reported as
+        // pending once this update finishes. Larger events can take a while, and can be edited in the meantime.
+        $parentIds = $this->_getTicketParentIds();
         $siteId = $this->_getTicketSiteId();
 
         // Query both sessions and ticket types, including their disabled items to sync tickets against.
@@ -1187,8 +1179,8 @@ class Event extends Element
             $elementsService->deleteElement($ticket);
         }
 
-        Db::update('{{%events_events}}', ['ticketsCache' => $this->getTicketCacheKey()], ['id' => $this->id]);
-        $this->ticketsCache = $this->getTicketCacheKey();
+        $this->ticketsCache = $this->_createTicketCacheKey($parentIds);
+        Db::update('{{%events_events}}', ['ticketsCache' => $this->ticketsCache], ['id' => $this->id]);
 
         if ($onProgress) {
             $onProgress(1, Craft::t('events', 'Ticket updates complete.'));
@@ -1753,6 +1745,25 @@ class Event extends Element
         }
 
         return (int)$this->siteId;
+    }
+
+    private function _getTicketParentIds(): array
+    {
+        $siteId = $this->_getTicketSiteId();
+
+        // We only need to update tickets when session or ticket types have been added or removed.
+        $sessionIds = Session::find()->eventId($this->id)->siteId($siteId)->ids();
+        $ticketTypeIds = TicketType::find()->eventId($this->id)->siteId($siteId)->ids();
+
+        return array_merge($sessionIds, $ticketTypeIds);
+    }
+
+    private function _createTicketCacheKey(array $parentIds): string
+    {
+        // Include tickets, in case they've been deleted through other means
+        $ticketIds = Ticket::find()->eventId($this->id)->ids();
+
+        return hash('sha256', Json::encode(array_merge($parentIds, $ticketIds)));
     }
 
     private function _getTicketStatusWidgetHtml(array $status, string $statusUrl): string
