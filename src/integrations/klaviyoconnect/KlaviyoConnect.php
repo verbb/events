@@ -22,7 +22,8 @@ class KlaviyoConnect extends Component
             $eventElement = $lineItem->purchasable->event ?? [];
 
             if ($eventElement) {
-                $event->properties = [
+                // Layer the event's details over the properties Klaviyo Connect built, rather than replacing them
+                $event->properties = array_merge($event->properties, [
                     'ProductName' => $eventElement->title,
                     'Slug' => $lineItem->purchasable->event->slug,
                     'ProductURL' => $eventElement->getUrl(),
@@ -30,7 +31,7 @@ class KlaviyoConnect extends Component
                     'RowTotal' => $lineItem->subtotal,
                     'Quantity' => $lineItem->qty,
                     'SKU' => $lineItem->purchasable->sku,
-                ];
+                ]);
             }
         }
     }
