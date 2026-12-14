@@ -43,7 +43,7 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
     public mixed $groupUid = null;
     public ?bool $isRecurring = null;
 
-    protected array $defaultOrderBy = ['events_sessions.dateCreated' => SORT_ASC];
+    protected array $defaultOrderBy = ['events_sessions.dateCreated' => SORT_ASC, 'elements.id' => SORT_ASC];
 
     private ?ElementInterface $_owner = null;
 

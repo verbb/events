@@ -65,6 +65,7 @@
 - Fixed the End Date and Available To validation errors saying they must be before the start date, instead of after.
 - Fixed session and ticket type queries throwing an error for the documented `'not 1'` and `['not', 1, 2]` values of `eventId`, `ownerId` and `primaryOwnerId`.
 - Fixed session and ticket type queries returning every session or ticket type when `eventId`, `ownerId` or `primaryOwnerId` was an empty array. They now return nothing.
+- Fixed paginated session, event, purchased ticket and ticket type listings repeating or skipping items when items shared the same sort value.
 - Fixed ICS exports writing session times without a time zone, which showed them at the wrong time in calendars set to a different time zone. Times are now exported in UTC, so the Forced ICS Event Timezone setting only applies to custom exports that use `getIcsEvent()`.
 - Fixed ICS exports using `craft\elements\db\ElementQuery` as the location or description when the chosen field was a relation or Addresses field. They now use the related elements’ titles or the address.
 - Fixed ticket PDF template errors causing an error instead of the “An error occurred while generating this PDF.” fallback, and not being logged.

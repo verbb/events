@@ -36,7 +36,7 @@ class EventQuery extends ElementQuery
     public mixed $postDate = null;
     public mixed $expiryDate = null;
 
-    protected array $defaultOrderBy = ['events_events.postDate' => SORT_DESC];
+    protected array $defaultOrderBy = ['events_events.postDate' => SORT_DESC, 'elements.id' => SORT_DESC];
 
 
     // Public Methods

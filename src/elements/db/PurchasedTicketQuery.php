@@ -38,7 +38,9 @@ class PurchasedTicketQuery extends ElementQuery
 
     public mixed $customerId = null;
 
-    protected array $defaultOrderBy = ['events_purchased_tickets.dateCreated' => SORT_DESC];
+    // Newest first. Tickets created together (one order's allocation) tie on `dateCreated`, so the ascending ID keeps
+    // them in allocation order, which order PDFs and listings show.
+    protected array $defaultOrderBy = ['events_purchased_tickets.dateCreated' => SORT_DESC, 'elements.id' => SORT_ASC];
 
 
     // Public Methods

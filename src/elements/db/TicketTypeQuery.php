@@ -34,7 +34,7 @@ class TicketTypeQuery extends ElementQuery
     public mixed $ownerId = null;
     public mixed $eventId = null;
 
-    protected array $defaultOrderBy = ['elements_owners.sortOrder' => SORT_ASC];
+    protected array $defaultOrderBy = ['elements_owners.sortOrder' => SORT_ASC, 'elements.id' => SORT_ASC];
 
     private ?ElementInterface $_owner = null;
 
