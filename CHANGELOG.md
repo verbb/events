@@ -55,6 +55,7 @@
 - Fixed Cmd/Ctrl-clicking or middle-clicking the “New event” button on the Events index not opening a new tab.
 - Fixed an error when accessing `eventType` on a purchased ticket.
 - Fixed the `afterSaveEventType` event always reporting `isNew` as `false`.
+- Fixed the Feed Me mapping screen for events causing an error when ticket types exist, and removed the date and ticket fields that Events 3 can’t import.
 - Fixed Klaviyo Connect order events losing line item IDs, options and pricing details for tickets.
 
 ### Deprecated

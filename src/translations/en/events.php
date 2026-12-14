@@ -189,6 +189,7 @@ return [
   'session' => 'session',
   'Session Fields' => 'Session Fields',
   'Sessions' => 'Sessions',
+  'Sessions and ticket types aren’t imported. Add them to each event after importing.' => 'Sessions and ticket types aren’t imported. Add them to each event after importing.',
   'sessions' => 'sessions',
   'Session Title Format' => 'Session Title Format',
   'Set a default time for this field for brand-new sessions.' => 'Set a default time for this field for brand-new sessions.',
