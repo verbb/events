@@ -8,6 +8,9 @@
 ### Fixed
 - Fixed purchased tickets being cancelled when a Commerce refund failed at the gateway.
 - Fixed refunds cancelling the wrong number of purchased tickets. Small partial refunds no longer cancel a ticket, partial refunds are measured against the discounted ticket price in the store’s currency, and fully refunding an order (including over several refunds) now cancels all of its tickets.
+- Fixed an error when refunding an order with a custom line item, which also left the order’s tickets uncancelled (Commerce 5.1+).
+- Fixed ticket PDFs not being attached to emails for orders whose custom line item came before their tickets (Commerce 5.1+).
+- Fixed an error in the Klaviyo Connect integration for orders with custom line items (Commerce 5.1+).
 - Fixed `checkedIn(false)` (including the GraphQL `checkedIn: false` argument) not returning purchased tickets that had never been checked in.
 - Fixed upgrading from Events 2 setting each ticket type’s capacity to the ticket’s remaining quantity, which counted tickets sold before the upgrade twice.
 - Fixed upgrading from Events 2 not generating tickets for events that weren’t live on the primary site (for example expired, disabled or pending events), which left their purchased tickets and order line items without an Events 3 ticket. Sites that have already upgraded are repaired automatically.

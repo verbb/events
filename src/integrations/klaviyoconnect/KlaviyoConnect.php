@@ -1,7 +1,7 @@
 <?php
 namespace verbb\events\integrations\klaviyoconnect;
 
-use verbb\events\elements\Ticket;
+use verbb\events\helpers\TicketLineItems;
 
 use yii\base\Component;
 
@@ -18,19 +18,19 @@ class KlaviyoConnect extends Component
         $order = $event->order;
         $lineItem = $event->lineItem;
 
-        if (is_a($lineItem->purchasable, Ticket::class)) {
-            $eventElement = $lineItem->purchasable->event ?? [];
+        if ($ticket = TicketLineItems::getTicket($lineItem)) {
+            $eventElement = $ticket->event ?? [];
 
             if ($eventElement) {
                 // Layer the event's details over the properties Klaviyo Connect built, rather than replacing them
                 $event->properties = array_merge($event->properties, [
                     'ProductName' => $eventElement->title,
-                    'Slug' => $lineItem->purchasable->event->slug,
+                    'Slug' => $ticket->event->slug,
                     'ProductURL' => $eventElement->getUrl(),
                     'ItemPrice' => $lineItem->price,
                     'RowTotal' => $lineItem->subtotal,
                     'Quantity' => $lineItem->qty,
-                    'SKU' => $lineItem->purchasable->sku,
+                    'SKU' => $ticket->sku,
                 ]);
             }
         }

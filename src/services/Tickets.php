@@ -4,6 +4,7 @@ namespace verbb\events\services;
 use verbb\events\Events;
 use verbb\events\elements\PurchasedTicket;
 use verbb\events\elements\Ticket;
+use verbb\events\helpers\TicketLineItems;
 
 use Craft;
 use craft\helpers\Assets;
@@ -42,7 +43,7 @@ class Tickets extends Component
             $hasVoucher = false;
 
             foreach ($order->lineItems as $lineItem) {
-                if (is_a($lineItem->purchasable, Ticket::class)) {
+                if (TicketLineItems::getTicket($lineItem)) {
                     $hasVoucher = true;
 
                     break;

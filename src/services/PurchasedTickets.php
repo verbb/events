@@ -2,9 +2,9 @@
 namespace verbb\events\services;
 
 use verbb\events\elements\PurchasedTicket;
-use verbb\events\elements\Ticket;
 use verbb\events\events\PurchasedTicketEvent;
 use verbb\events\helpers\TicketCapacity;
+use verbb\events\helpers\TicketLineItems;
 use verbb\events\Events;
 use verbb\events\records\PurchasedTicket as PurchasedTicketRecord;
 
@@ -396,7 +396,7 @@ class PurchasedTickets extends Component
 
         $ticketLineItems = array_values(array_filter(
             $order->getLineItems(),
-            fn(LineItem $lineItem) => $lineItem->purchasable instanceof Ticket,
+            fn(LineItem $lineItem) => TicketLineItems::getTicket($lineItem) !== null,
         ));
 
         if ($ticketLineItems === []) {
