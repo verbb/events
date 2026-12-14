@@ -29,6 +29,7 @@ use craft\db\Table;
 use craft\elements\actions\Restore;
 use craft\elements\db\EagerLoadPlan;
 use craft\elements\User;
+use craft\helpers\App;
 use craft\helpers\Cp;
 use craft\helpers\Component as ComponentHelper;
 use craft\helpers\Db;
@@ -49,6 +50,7 @@ use yii\db\Expression;
 use verbb\base\helpers\Locale as LocaleHelper;
 
 use DateTime;
+use DateTimeZone;
 use OverflowException;
 
 use Jsvrcek\ICS\Model\CalendarEvent;
@@ -638,7 +640,21 @@ class Session extends Element implements NestedElementInterface
     {
         // Ensure that we execute any code within the correct language
         LocaleHelper::switchAppLanguage($this->getSite()->language, null, function() use ($event) {
-            $title = Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($event->getType()->sessionTitleFormat, $this);
+            // Render dates in the system time zone rather than the saving user's preferred one (which Craft uses for CP
+            // requests), so the stored title doesn't depend on who saved the session last.
+            $formatter = Craft::$app->getFormatter();
+            $appTimeZone = Craft::$app->getTimeZone();
+            $formatterTimeZone = $formatter->timeZone;
+            $systemTimeZone = App::parseEnv(Craft::$app->getConfig()->getGeneral()->timezone ?? Craft::$app->getProjectConfig()->get('system.timeZone')) ?: $appTimeZone;
+
+            try {
+                Craft::$app->setTimeZone($systemTimeZone);
+                $formatter->timeZone = $systemTimeZone;
+                $title = Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($event->getType()->sessionTitleFormat, $this);
+            } finally {
+                Craft::$app->setTimeZone($appTimeZone);
+                $formatter->timeZone = $formatterTimeZone;
+            }
 
             // The rendered format isn't validated, so keep it within the title column's length
             $title = mb_substr($title, 0, 255);
@@ -757,8 +773,8 @@ class Session extends Element implements NestedElementInterface
                 // Same day, format the output accordingly
                 $combineTime = true;
             } else {
-                // Check if the second date is exactly midnight of the next day
-                $midnight = (clone $this->startDate)->setTime(0, 0, 0)->modify('+1 day');
+                // Check if the second date is exactly midnight of the next day, in the time zone the dates are shown in
+                $midnight = (clone $this->startDate)->setTimezone(new DateTimeZone($formatter->timeZone))->setTime(0, 0, 0)->modify('+1 day');
 
                 if ($this->endDate == $midnight) {
                     // If the second date is midnight of the next day, format the output accordingly

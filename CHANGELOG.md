@@ -36,6 +36,7 @@
 - Fixed Settings › Emails only listing the primary store’s Commerce emails on multi-store installs.
 - Fixed event types’ per-site Default Status being ignored for new events, always showing as on, and being reset when the event type was saved. If an event type has Default Status off for a site, new events now start disabled on that site, so check this setting after updating.
 - Fixed session titles only updating on the site the session was saved in, leaving other sites (and their ticket line item descriptions) with outdated dates.
+- Fixed session titles showing times in the time zone of the user who last saved the session, rather than the system time zone.
 - Fixed an error when creating an event from a site the event type isn’t enabled for.
 - Fixed an error when adding a site while an event type wasn’t enabled for the primary site.
 - Fixed an error when adding tickets to a cart, and when updating Events, on Craft Commerce 5.0–5.2.
