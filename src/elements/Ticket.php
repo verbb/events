@@ -867,4 +867,10 @@ class Ticket extends Purchasable
 
         return Element::attributeHtml($attribute);
     }
+
+    protected function cpEditUrl(): ?string
+    {
+        // Tickets have no edit page of their own, so link to the event that generates them.
+        return $this->getEvent()?->getCpEditUrl();
+    }
 }

@@ -83,7 +83,7 @@ The listing price of the ticket.
 
 **Returns:** `string|null`
 
-Returns the URL to edit this ticket in the control panel.
+Returns the URL to edit this ticket in the control panel. Tickets are edited through their event, so this is the event's edit URL.
 :::
 
 <span id="getpurchasedticketslineitem"></span>
