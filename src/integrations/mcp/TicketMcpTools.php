@@ -9,6 +9,7 @@ use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
 
 use Craft;
+use craft\elements\Address;
 use craft\helpers\DateTimeHelper;
 use craft\mcp\Authorization;
 use craft\mcp\McpActor;
@@ -193,6 +194,7 @@ class TicketMcpTools
 
         $results = $query->limit($limit + 1)->offset($offset)->all();
         $page = array_slice($results, 0, $limit);
+        $this->_loadOrders($page);
 
         return [
             'count' => count($page),
@@ -286,6 +288,50 @@ class TicketMcpTools
         }
 
         return $purchasedTicket;
+    }
+
+    /**
+     * Loads the orders, customers and addresses of a page of purchased tickets together. Anything not found here is
+     * left for the purchased ticket or order to look up itself.
+     */
+    private function _loadOrders(array $purchasedTickets): void
+    {
+        $orderIds = array_unique(array_filter(array_column($purchasedTickets, 'orderId')));
+
+        if (!$orderIds) {
+            return;
+        }
+
+        $orders = Order::find()
+            ->id($orderIds)
+            ->status(null)
+            ->withCustomer()
+            ->indexBy('id')
+            ->all();
+
+        $addressIds = array_filter(array_merge(array_column($orders, 'billingAddressId'), array_column($orders, 'shippingAddressId')));
+        $query = Address::find()->id($addressIds)->indexBy('id')->asArray();
+        $addresses = $addressIds ? $query->all() : [];
+
+        foreach ($orders as $order) {
+            $billingAddress = $addresses[$order->billingAddressId ?? 0] ?? null;
+            $shippingAddress = $addresses[$order->shippingAddressId ?? 0] ?? null;
+
+            // Commerce's `withAddresses()` fails for the whole page if an order points to another order's address.
+            if ($billingAddress && (int)$billingAddress['primaryOwnerId'] === $order->id) {
+                $order->setBillingAddress($query->createElement(['owner' => $order] + $billingAddress));
+            }
+
+            if ($shippingAddress && (int)$shippingAddress['primaryOwnerId'] === $order->id) {
+                $order->setShippingAddress($query->createElement(['owner' => $order] + $shippingAddress));
+            }
+        }
+
+        foreach ($purchasedTickets as $purchasedTicket) {
+            if ($order = $orders[$purchasedTicket->orderId ?? 0] ?? null) {
+                $purchasedTicket->setOrder($order);
+            }
+        }
     }
 
     private function _purchasedTicket(PurchasedTicket $purchasedTicket): array
