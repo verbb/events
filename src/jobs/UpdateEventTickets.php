@@ -54,7 +54,18 @@ class UpdateEventTickets extends BaseJob
         $this->setProgress($queue, 0.05, Craft::t('events', 'Preparing ticket updates…'));
 
         try {
-            $event->updateTickets(function(float $progress, string $description) use ($queue, $service, $update): void {
+            $lastPercent = null;
+
+            $event->updateTickets(function(float $progress, string $description) use ($queue, $service, $update, &$lastPercent): void {
+                // This runs for every ticket, and each write takes a queue lock, so only record whole percentages.
+                $percent = round(100 * $progress);
+
+                if ($percent === $lastPercent) {
+                    return;
+                }
+
+                $lastPercent = $percent;
+
                 $service->updateProgress($update, $progress, $description);
                 $this->setProgress($queue, $progress, $description);
             });

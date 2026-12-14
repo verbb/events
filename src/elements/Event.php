@@ -1091,6 +1091,11 @@ class Event extends Element
 
         // Fetch all tickets for this event here for performance. Remember to query disabled tickets too.
         $currentTickets = Ticket::find()->eventId($this->id)->status(null)->cache(false)->collect();
+        $ticketsByPair = [];
+
+        foreach ($currentTickets as $ticket) {
+            $ticketsByPair["$ticket->sessionId:$ticket->typeId"] ??= $ticket;
+        }
 
         // Keep track of any processed tickets to assist with deletion
         $validTicketIds = Collection::make();
@@ -1104,9 +1109,7 @@ class Event extends Element
         foreach ($sessions as $session) {
             foreach ($ticketTypes as $ticketType) {
                 // Find an existing ticket, we don't need to update, as tickets just maintain a reference to things
-                $ticket = $currentTickets->first(function(Ticket $ticket) use ($session, $ticketType) {
-                    return $ticket->sessionId === $session->id && $ticket->typeId === $ticketType->id;
-                });
+                $ticket = $ticketsByPair["$session->id:$ticketType->id"] ?? null;
 
                 if ($ticket) {
                     // Sync all tickets with their related session/ticket types disabled state. Both have to be enabled for a ticket to be enabled
@@ -1175,8 +1178,9 @@ class Event extends Element
             $onProgress(0.92, Craft::t('events', 'Removing orphaned tickets…'));
         }
 
+        $validTicketIds = $validTicketIds->flip();
         $invalidTickets = $currentTickets->filter(function(Ticket $ticket) use ($validTicketIds) {
-            return !$validTicketIds->contains($ticket->id);
+            return !$validTicketIds->has($ticket->id);
         });
 
         foreach ($invalidTickets as $ticket) {
