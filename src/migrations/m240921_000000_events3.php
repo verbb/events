@@ -456,6 +456,7 @@ class m240921_000000_events3 extends Migration
                         $carry[$key] = $value;
                     }
                 }
+
                 return $carry;
             }, []);
 
@@ -479,7 +480,9 @@ class m240921_000000_events3 extends Migration
         // Setup Tickets
         //
 
-        foreach (Event::find()->all() as $event) {
+        // Generate tickets for every event, whatever its status or site, so each event's purchased tickets are relinked
+        // below. `Event::find()` alone only returns events live on the current site. Events in the trash stay out.
+        foreach (Event::find()->status(null)->site('*')->unique()->all() as $event) {
             foreach ($event->getSessions() as $session) {
                 foreach ($event->getTicketTypes() as $ticketType) {
                     $ticket = new Ticket([
@@ -510,6 +513,30 @@ class m240921_000000_events3 extends Migration
                     ], ['id' => $ticket->id]);
 
                     $this->update('{{%events_purchased_tickets}}', ['ticketId' => $ticket->id], ['legacyTicketId' => (string)$legacyTicketId]);
+
+                    // Events 2 decremented a ticket's `quantity` on every completed order, so it holds the remaining
+                    // stock. Events 3 subtracts the purchases linked to a ticket from its type's capacity, so add back
+                    // the ones just linked that stay active (trashed and disabled ones aren't counted). This keeps the
+                    // same seats available after the upgrade. A null quantity was unlimited and stays that way.
+                    $legacyQuantity = $legacyTicketId ? (new Query())
+                        ->select(['quantity'])
+                        ->from('{{%events_legacy_tickets}}')
+                        ->where(['id' => $legacyTicketId])
+                        ->scalar() : null;
+
+                    if ($legacyQuantity !== null && $legacyQuantity !== false) {
+                        $linkedPurchases = (int)(new Query())
+                            ->from(['pt' => '{{%events_purchased_tickets}}'])
+                            ->innerJoin(['el' => Table::ELEMENTS], '[[el.id]] = [[pt.id]]')
+                            ->where([
+                                'pt.ticketId' => $ticket->id,
+                                'el.dateDeleted' => null,
+                                'el.enabled' => true,
+                            ])
+                            ->count('*');
+
+                        $this->update('{{%events_ticket_types}}', ['capacity' => (int)$legacyQuantity + $linkedPurchases], ['id' => $ticketType->id]);
+                    }
                 }
             }
 
