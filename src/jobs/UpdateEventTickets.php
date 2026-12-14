@@ -4,6 +4,7 @@ namespace verbb\events\jobs;
 use verbb\events\elements\Event;
 use verbb\events\Events;
 use verbb\events\models\EventTicketUpdate;
+use verbb\events\records\EventTicketUpdate as EventTicketUpdateRecord;
 
 use Craft;
 use craft\queue\BaseJob;
@@ -26,9 +27,26 @@ class UpdateEventTickets extends BaseJob
     {
         $service = Events::$plugin->getEventTicketUpdates();
         $update = $service->getUpdateById((int)$this->updateId);
-        $event = Event::find()->id((int)$this->eventId)->status(null)->one();
 
-        if (!$update || !$event) {
+        // A newer update for the event replaced this one (for example after this job was reported as stale), so leave
+        // the work to its job rather than syncing the same tickets twice.
+        if (!$update || $this->_isReplaced($update)) {
+            return;
+        }
+
+        // The queue runs on the primary site, which the event's type might not be enabled for.
+        $event = Event::find()->id((int)$this->eventId)->site('*')->unique()->status(null)->one();
+
+        // The event was trashed or deleted before the job ran. Fail the update rather than leaving it queued, which would
+        // stop any later apply from queueing a new job.
+        if (!$event) {
+            $service->markFailed($update, Craft::t('events', 'The event couldn’t be found when the ticket updates ran. Apply them again.'));
+
+            Events::warning('Ticket update {updateId} for event {eventId} skipped, because the event could not be found.', [
+                'updateId' => $update->id,
+                'eventId' => $this->eventId,
+            ]);
+
             return;
         }
 
@@ -62,5 +80,17 @@ class UpdateEventTickets extends BaseJob
     protected function defaultDescription(): ?string
     {
         return Craft::t('events', 'Updating event tickets');
+    }
+
+
+    // Private Methods
+    // =========================================================================
+
+    private function _isReplaced(EventTicketUpdate $update): bool
+    {
+        return EventTicketUpdateRecord::find()
+            ->where(['eventId' => $update->eventId])
+            ->andWhere(['>', 'id', $update->id])
+            ->exists();
     }
 }

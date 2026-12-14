@@ -151,6 +151,8 @@ return [
   'Ticket update failed' => 'Ticket update failed',
   'Ticket updates complete.' => 'Ticket updates complete.',
   'Ticket updates could not be applied.' => 'Ticket updates could not be applied.',
+  'Ticket updates didn’t finish. Apply them again.' => 'Ticket updates didn’t finish. Apply them again.',
+  'The event couldn’t be found when the ticket updates ran. Apply them again.' => 'The event couldn’t be found when the ticket updates ran. Apply them again.',
   'Updating event tickets' => 'Updating event tickets',
   'Updating tickets…' => 'Updating tickets…',
   'Plugin name for the end user.' => 'Plugin name for the end user.',

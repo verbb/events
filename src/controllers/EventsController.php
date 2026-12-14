@@ -172,8 +172,11 @@ class EventsController extends Controller
         $this->requireCpRequest();
         $this->requireAcceptsJson();
 
+        // Control panel requests run on the primary site, which the event's type might not be enabled for.
         $event = Event::find()
             ->id($eventId)
+            ->site('*')
+            ->unique()
             ->status(null)
             ->one();
 

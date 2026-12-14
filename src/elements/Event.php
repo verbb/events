@@ -1004,9 +1004,11 @@ class Event extends Element
 
     public function getTicketCacheKey(): string
     {
+        $siteId = $this->_getTicketSiteId();
+
         // We only need to update tickets when session or ticket types have been added or removed.
-        $sessionIds = Session::find()->eventId($this->id)->ids();
-        $ticketTypeIds = TicketType::find()->eventId($this->id)->ids();
+        $sessionIds = Session::find()->eventId($this->id)->siteId($siteId)->ids();
+        $ticketTypeIds = TicketType::find()->eventId($this->id)->siteId($siteId)->ids();
 
         // But, include tickets, in case they've been deleted through other means
         $ticketIds = Ticket::find()->eventId($this->id)->ids();
@@ -1034,8 +1036,9 @@ class Event extends Element
 
         $html .= parent::getSidebarHtml($static);
 
-        $sessions = Session::find()->eventId($this->id)->exists();
-        $ticketTypes = TicketType::find()->eventId($this->id)->exists();
+        $siteId = $this->_getTicketSiteId();
+        $sessions = Session::find()->eventId($this->id)->siteId($siteId)->exists();
+        $ticketTypes = TicketType::find()->eventId($this->id)->siteId($siteId)->exists();
         $tickets = Ticket::find()->eventId($this->id)->exists();
 
         if ((($sessions && $ticketTypes) || $tickets) && $this->getIsCanonical()) {
@@ -1054,10 +1057,12 @@ class Event extends Element
 
     public function updateTickets(?callable $onProgress = null): void
     {
+        $siteId = $this->_getTicketSiteId();
+
         // Query both sessions and ticket types, including their disabled items to sync tickets against.
         // Ticket updates need fresh state because this runs immediately after nested elements are saved.
-        $sessions = Session::find()->eventId($this->id)->status(null)->cache(false)->collect();
-        $ticketTypes = TicketType::find()->eventId($this->id)->status(null)->cache(false)->collect();
+        $sessions = Session::find()->eventId($this->id)->siteId($siteId)->status(null)->cache(false)->collect();
+        $ticketTypes = TicketType::find()->eventId($this->id)->siteId($siteId)->status(null)->cache(false)->collect();
 
         $elementsService = Craft::$app->getElements();
 
@@ -1109,10 +1114,12 @@ class Event extends Element
                         $currentTickets->push($ticket);
                         $validTicketIds[] = $ticket->id;
                     } else {
+                        // Pass the parents themselves, as the ticket can't look them up when the event isn't on
+                        // the current site.
                         $ticket = new Ticket([
-                            'eventId' => $this->id,
-                            'sessionId' => $session->id,
-                            'typeId' => $ticketType->id,
+                            'event' => $this,
+                            'session' => $session,
+                            'type' => $ticketType,
                             'enabled' => $session->enabled && $ticketType->enabled,
                         ]);
 
@@ -1616,6 +1623,23 @@ class Event extends Element
         }
 
         return Events::$plugin->getSettings()->applyPendingTicketUpdates && $this->hasPendingTicketChanges();
+    }
+
+    /**
+     * The site used to find this event's sessions and ticket types when syncing tickets. That's the current site, as it
+     * always has been, unless the event's type isn't enabled for it (for example, a type that's only on another site,
+     * while the control panel or the queue runs on the primary site). The event's own site is used then, as nothing would
+     * be found on the current site. Tickets themselves aren't localized, so they're always on the primary site.
+     */
+    private function _getTicketSiteId(): int
+    {
+        $currentSiteId = (int)Craft::$app->getSites()->getCurrentSite()->id;
+
+        if (in_array($currentSiteId, array_column($this->getSupportedSites(), 'siteId'))) {
+            return $currentSiteId;
+        }
+
+        return (int)$this->siteId;
     }
 
     private function _getTicketStatusWidgetHtml(array $status, string $statusUrl): string

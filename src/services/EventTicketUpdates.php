@@ -7,6 +7,7 @@ use verbb\events\models\EventTicketUpdate;
 use verbb\events\records\EventTicketUpdate as EventTicketUpdateRecord;
 
 use Craft;
+use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
 use craft\helpers\Queue;
 use craft\helpers\UrlHelper;
@@ -15,6 +16,13 @@ use yii\base\Component;
 
 class EventTicketUpdates extends Component
 {
+    // Constants
+    // =========================================================================
+
+    // How long a queued or running update can go without any change before it's treated as abandoned.
+    private const STALE_UPDATE_DURATION = 3600;
+
+
     // Public Methods
     // =========================================================================
 
@@ -60,7 +68,24 @@ class EventTicketUpdates extends Component
             ->orderBy(['id' => SORT_DESC])
             ->one();
 
-        return $record ? $this->_hydrate($record) : null;
+        if (!$record) {
+            return null;
+        }
+
+        $update = $this->_hydrate($record);
+
+        // A running job records its progress as it goes, so an update that hasn't changed for this long has lost its
+        // job (removed from the queue, or left by an older release). Fail it so the event can be applied again,
+        // instead of reusing it forever. If its job does run later, it still completes the update.
+        $dateUpdated = DateTimeHelper::toDateTime($record->dateUpdated);
+
+        if ($dateUpdated && $dateUpdated->getTimestamp() < time() - self::STALE_UPDATE_DURATION) {
+            $this->markFailed($update, Craft::t('events', 'Ticket updates didn’t finish. Apply them again.'));
+
+            return null;
+        }
+
+        return $update;
     }
 
     public function getLatestFailedUpdate(int $eventId): ?EventTicketUpdate

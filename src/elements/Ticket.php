@@ -322,11 +322,21 @@ class Ticket extends Purchasable
     {
         $owner = $this->getEvent();
 
+        $primarySiteId = Craft::$app->getSites()->getPrimarySite()->id;
+
         if (!$owner) {
-            return [Craft::$app->getSites()->getPrimarySite()->id];
+            return [$primarySiteId];
         }
 
-        return $owner->getSupportedSites();
+        $sites = $owner->getSupportedSites();
+
+        // Tickets aren't localized, so Craft saves and queries them on the primary site. Keep it supported when the
+        // event's type isn't enabled for it, or the ticket can't be saved or found.
+        if (!in_array($primarySiteId, array_column($sites, 'siteId'))) {
+            array_unshift($sites, ['siteId' => $primarySiteId, 'enabledByDefault' => true]);
+        }
+
+        return $sites;
     }
 
     public function setStoreSiteId(?int $siteId): void
