@@ -18,6 +18,7 @@
 - Fixed purchased tickets moved to another order in the control panel keeping the old order’s line item, which broke their download link and let a refund of the old order cancel them.
 - Fixed `checkedIn(false)` (including the GraphQL `checkedIn: false` argument) not returning purchased tickets that had never been checked in.
 - Fixed the Active and Cancelled status filters on the Purchased Tickets index always showing no results.
+- Fixed the control panel reporting a purchased ticket as checked out when the check-out was prevented.
 - Fixed upgrading from Events 2 setting each ticket type’s capacity to the ticket’s remaining quantity, which counted tickets sold before the upgrade twice.
 - Fixed upgrading from Events 2 not generating tickets for events that weren’t live on the primary site (for example expired, disabled or pending events), which left their purchased tickets and order line items without an Events 3 ticket. Sites that have already upgraded are repaired automatically.
 - Fixed purchased tickets that were in the trash when upgrading to 3.1.5 or later staying in the trash, where garbage collection would permanently delete them. They’re now restored as cancelled purchased tickets, including on sites that have already upgraded.

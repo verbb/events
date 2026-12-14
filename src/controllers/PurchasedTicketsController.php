@@ -246,7 +246,11 @@ class PurchasedTicketsController extends Controller
         $purchasedTicket = $this->_purchasedTicket($purchasedTicketId);
         $this->_requireCanSave($purchasedTicket);
 
-        Events::$plugin->getPurchasedTickets()->checkOutPurchasedTicket($purchasedTicket);
+        if (!Events::$plugin->getPurchasedTickets()->checkOutPurchasedTicket($purchasedTicket)) {
+            Craft::$app->getSession()->setError(Craft::t('events', 'Couldn’t check out purchased ticket.'));
+
+            return $this->redirectToPostedUrl($purchasedTicket);
+        }
 
         Craft::$app->getSession()->setNotice(Craft::t('events', 'Ticket checked out.'));
 
