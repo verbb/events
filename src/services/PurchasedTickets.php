@@ -164,18 +164,32 @@ class PurchasedTickets extends Component
 
         $purchasedTicket = $event->purchasedTicket;
 
-        if ($purchasedTicket->checkedIn) {
-            $this->checkOutPurchasedTicket($purchasedTicket);
-        }
+        $saved = Craft::$app->getDb()->transaction(function() use ($purchasedTicket, $reason) {
+            if ($row = $this->_lockPurchasedTicket($purchasedTicket)) {
+                if (!$purchasedTicket->getIsActive()) {
+                    return false;
+                }
 
-        $purchasedTicket->reservationStatus = PurchasedTicket::RESERVATION_STATUS_CANCELLED;
-        $purchasedTicket->cancelledAt = new DateTime();
-        $purchasedTicket->cancelledReason = $reason ?: null;
-        $purchasedTicket->cancelledById = Craft::$app->getUser()->getId();
+                // Check out a ticket that was checked in after it was loaded.
+                $purchasedTicket->checkedIn = (bool)$row['checkedIn'];
+                $purchasedTicket->checkedInDate = DateTimeHelper::toDateTime($row['checkedInDate']) ?: null;
+            }
 
-        // Only the reservation changes. The ticket's fields can hold values that never passed validation, such as the
-        // attendee details typed at checkout, and those mustn't keep its seat reserved. The same goes for the saves below.
-        if (!Craft::$app->getElements()->saveElement($purchasedTicket, false)) {
+            if ($purchasedTicket->checkedIn) {
+                $this->checkOutPurchasedTicket($purchasedTicket);
+            }
+
+            $purchasedTicket->reservationStatus = PurchasedTicket::RESERVATION_STATUS_CANCELLED;
+            $purchasedTicket->cancelledAt = new DateTime();
+            $purchasedTicket->cancelledReason = $reason ?: null;
+            $purchasedTicket->cancelledById = Craft::$app->getUser()->getId();
+
+            // Only the reservation changes. The ticket's fields can hold values that never passed validation, such as the
+            // attendee details typed at checkout, and those mustn't keep its seat reserved. The same goes for the saves below.
+            return Craft::$app->getElements()->saveElement($purchasedTicket, false);
+        });
+
+        if (!$saved) {
             return false;
         }
 
@@ -481,7 +495,22 @@ class PurchasedTickets extends Component
                 return false;
             }
 
-            if (!Craft::$app->getElements()->saveElement($event->purchasedTicket, false)) {
+            $saved = Craft::$app->getDb()->transaction(function() use ($event) {
+                $row = $this->_lockPurchasedTicket($event->purchasedTicket);
+
+                // The ticket may have been cancelled since the status check above. Its check-in isn't checked again, because
+                // the mutex rules out another check-in and a `beforeCheckIn` handler may have saved this one.
+                if (!$row || !$event->purchasedTicket->getIsActive()) {
+                    $event->purchasedTicket->checkedIn = false;
+                    $event->purchasedTicket->checkedInDate = null;
+
+                    return false;
+                }
+
+                return Craft::$app->getElements()->saveElement($event->purchasedTicket, false);
+            });
+
+            if (!$saved) {
                 return false;
             }
 
@@ -512,7 +541,14 @@ class PurchasedTickets extends Component
             return false;
         }
 
-        if (!Craft::$app->getElements()->saveElement($event->purchasedTicket, false)) {
+        $saved = Craft::$app->getDb()->transaction(function() use ($event) {
+            // Keeps a cancellation made since the ticket was loaded.
+            $this->_lockPurchasedTicket($event->purchasedTicket);
+
+            return Craft::$app->getElements()->saveElement($event->purchasedTicket, false);
+        });
+
+        if (!$saved) {
             return false;
         }
 
@@ -628,5 +664,32 @@ class PurchasedTickets extends Component
         }
 
         return $query;
+    }
+
+    /**
+     * Locks a purchased ticket until the current transaction ends, and updates the element with its stored reservation
+     * status and cancellation details. Saving the element writes all of them, so saving one that was loaded before a
+     * cancellation would otherwise undo it. Returns the stored row, or null if there isn't one.
+     */
+    private function _lockPurchasedTicket(PurchasedTicket $purchasedTicket): ?array
+    {
+        $db = Craft::$app->getDb();
+        $params = [':id' => $purchasedTicket->id];
+
+        // Every element save updates the element's row before the purchased ticket's. Lock them in the same order, so an
+        // overlapping save waits instead of deadlocking.
+        $db->createCommand('SELECT [[id]] FROM ' . CraftTable::ELEMENTS . ' WHERE [[id]] = :id FOR UPDATE', $params)->queryScalar();
+        $row = $db->createCommand('SELECT [[reservationStatus]], [[cancelledAt]], [[cancelledReason]], [[cancelledById]], [[checkedIn]], [[checkedInDate]] FROM {{%events_purchased_tickets}} WHERE [[id]] = :id FOR UPDATE', $params)->queryOne();
+
+        if (!$row) {
+            return null;
+        }
+
+        $purchasedTicket->reservationStatus = $row['reservationStatus'];
+        $purchasedTicket->cancelledAt = DateTimeHelper::toDateTime($row['cancelledAt']) ?: null;
+        $purchasedTicket->cancelledReason = $row['cancelledReason'];
+        $purchasedTicket->cancelledById = $row['cancelledById'] !== null ? (int)$row['cancelledById'] : null;
+
+        return $row;
     }
 }

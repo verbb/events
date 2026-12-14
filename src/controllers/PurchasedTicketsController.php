@@ -208,10 +208,11 @@ class PurchasedTicketsController extends Controller
             return $this->redirectToPostedUrl($purchasedTicket);
         }
 
-        // Save any custom fields
+        // Checking in saves any custom fields too. Saving them separately here could undo a cancellation made since the
+        // ticket was loaded.
         $purchasedTicket->setFieldValuesFromRequest('fields');
 
-        if (!Craft::$app->getElements()->saveElement($purchasedTicket)) {
+        if (!$purchasedTicket->validate()) {
             Craft::$app->getSession()->setError(Craft::t('events', 'Couldn’t save purchased ticket.'));
 
             // Send the purchasedTicket back to the template
