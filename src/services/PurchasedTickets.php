@@ -18,6 +18,7 @@ use craft\commerce\records\Transaction as TransactionRecord;
 use craft\db\Query;
 use craft\db\Table as CraftTable;
 use craft\helpers\DateTimeHelper;
+use craft\helpers\Db;
 
 use yii\base\Component;
 use yii\db\Expression;
@@ -324,24 +325,21 @@ class PurchasedTickets extends Component
             $query->eventId($eventId);
         }
 
-        $threshold = null;
-
-        if ($olderThanDays !== null && $olderThanDays > 0) {
-            $threshold = DateTimeHelper::toDateTime("-{$olderThanDays} days");
-        }
-
         $elementsService = Craft::$app->getElements();
         $purchasedTicketIds = [];
         $purged = 0;
         $skipped = 0;
 
+        if ($olderThanDays !== null && $olderThanDays > 0) {
+            $threshold = Db::prepareDateForDb(DateTimeHelper::toDateTime("-{$olderThanDays} days"));
+
+            // Garbage collection runs this on every pass, so only load what is old enough to purge. Newer trash is
+            // counted as skipped without loading it.
+            $skipped = (int)(clone $query)->andWhere(['>', 'elements.dateDeleted', $threshold])->count();
+            $query->andWhere(['<=', 'elements.dateDeleted', $threshold]);
+        }
+
         foreach ($query->all() as $purchasedTicket) {
-            if ($threshold && (!$purchasedTicket->dateDeleted || $purchasedTicket->dateDeleted > $threshold)) {
-                $skipped++;
-
-                continue;
-            }
-
             $purchasedTicketIds[] = $purchasedTicket->id;
 
             if ($dryRun) {
