@@ -116,10 +116,11 @@ class DeleteSessions extends ElementAction implements DeleteActionInterface
         if ($this->contentAction) {
             $selectedSessions = $sessions;
 
-            // Special-case for custom occurence, we just use the range, ditching any we've selected
+            // Special-case for custom occurence, we just use the range, ditching any recurring sessions we've selected.
+            // One-off sessions aren't part of any range, so they're deleted as selected.
             if ($this->contentAction === 'custom') {
-                $sessions = [];
-                $sessionIds = [];
+                $sessions = array_values(array_filter($sessions, fn(Session $session) => !$session->getIsRecurring()));
+                $sessionIds = ArrayHelper::getColumn($sessions, 'id');
             }
 
             foreach ($selectedSessions as $selectedSession) {
