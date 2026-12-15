@@ -7,6 +7,7 @@ use verbb\events\elements\Session;
 use verbb\events\elements\TicketType;
 use verbb\events\errors\EventTypeNotFoundException;
 use verbb\events\events\EventTypeEvent;
+use verbb\events\helpers\EventTypeCategories;
 use verbb\events\helpers\TicketDescriptions;
 use verbb\events\models\EventType;
 use verbb\events\models\EventTypeSite;
@@ -227,8 +228,8 @@ class EventTypes extends Component
             $eventTypeRecord->icsTimezone = $data['icsTimezone'] ?? null;
             $eventTypeRecord->icsDescriptionFieldHandle = $data['icsDescriptionFieldHandle'] ?? null;
             $eventTypeRecord->icsLocationFieldHandle = $data['icsLocationFieldHandle'] ?? null;
-            $eventTypeRecord->taxCategoryId = $data['taxCategoryId'] ?? null;
-            $eventTypeRecord->shippingCategoryId = $data['shippingCategoryId'] ?? null;
+            $eventTypeRecord->taxCategoryId = EventTypeCategories::getTaxCategoryIdFromConfig($data);
+            $eventTypeRecord->shippingCategoryId = EventTypeCategories::getShippingCategoryIdFromConfig($data);
 
             // Changing titles for things will mean we need to resave elements
             $sessionTitleFormat = $data['sessionTitleFormat'] ?? '{dateSummary}';

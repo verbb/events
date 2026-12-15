@@ -5,6 +5,7 @@ use verbb\events\Events;
 use verbb\events\elements\Event;
 use verbb\events\elements\Session;
 use verbb\events\elements\TicketType;
+use verbb\events\helpers\EventTypeCategories;
 use verbb\events\records\EventType as EventTypeRecord;
 
 use Craft;
@@ -224,6 +225,15 @@ class EventType extends Model implements FieldLayoutProviderInterface
             'shippingCategoryId' => $this->shippingCategoryId,
             'siteSettings' => [],
         ];
+
+        // Category IDs differ between environments, so their handles travel beside them and win when applied
+        if ($taxCategoryHandle = EventTypeCategories::getTaxCategoryHandle($this->taxCategoryId)) {
+            $config['taxCategoryHandle'] = $taxCategoryHandle;
+        }
+
+        if ($shippingCategoryHandle = EventTypeCategories::getShippingCategoryHandle($this->shippingCategoryId)) {
+            $config['shippingCategoryHandle'] = $shippingCategoryHandle;
+        }
 
         $generateLayoutConfig = function(FieldLayout $fieldLayout): array {
             $fieldLayoutConfig = $fieldLayout->getConfig();
