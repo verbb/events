@@ -40,6 +40,20 @@ Blank capacity values are treated as auto/no limit for that level.
 
 A value of `0` is an explicit zero-capacity limit. Leave a capacity blank to omit that level from the availability calculation.
 
+## Capacity, Purchased and Remaining on the Events Index
+
+The Events index in the control panel can show **Capacity**, **Purchased** and **Remaining** columns, which give a quick total for each event. They're worked out differently from ticket availability. Instead of taking the most restrictive limit, they use the highest level that has a capacity and add up the levels below it only where none is set.
+
+**Capacity** shows the event's capacity when it has one. Otherwise it adds up the event's sessions. A session with a capacity adds that capacity, and a session without one adds the capacity of every ticket type on the event, as ticket type capacity applies to each session separately. If one of those ticket types has a blank capacity, the column shows **Unlimited**.
+
+**Purchased** shows the seats held by the event's active purchased tickets, followed by the number of cancelled seats in brackets when there are any.
+
+**Remaining** follows the same rule as Capacity, with the seats already sold taken off. With an event capacity, it's the event capacity minus the Purchased figure. Otherwise it adds up the sessions. A session with a capacity adds that capacity minus the seats sold for the session, and a session without one adds, for each of its tickets, the ticket type's capacity minus the seats sold for that ticket. If one of those ticket types has a blank capacity, the column shows a dash. For a session without a capacity, Remaining is worked out from the generated tickets, so a ticket type added since ticket updates were last applied isn't included until ticket updates are applied again. An oversold event, session or ticket counts as zero rather than a negative number.
+
+Capacity and Remaining both include disabled sessions and ticket types.
+
+Because a capacity at a higher level replaces the levels below it, neither column accounts for ticket types that run out first. For example, a session with a capacity of 50 and one ticket type with a capacity of 10 shows a Capacity of 50 and 50 Remaining, even though only 10 tickets can be sold. In the same way, an event capacity of 100 shows 100 even when its sessions only allow 40 in total. For the number of seats that can actually be sold, check the **Available** column in the event's **Tickets** panel, which uses the full availability calculation for each ticket.
+
 ## Checkout and Fulfillment
 
 Events checks the combined seat requirements of the cart before payment. Adding tickets to a cart does not reserve seats.
