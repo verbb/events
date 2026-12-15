@@ -5,6 +5,7 @@ use verbb\events\Events;
 use verbb\events\elements\Event;
 use verbb\events\elements\Session;
 use verbb\events\elements\TicketType;
+use verbb\events\helpers\TicketSkuFormat;
 use verbb\events\models\EventType;
 use verbb\events\models\EventTypeSite;
 
@@ -137,6 +138,15 @@ class EventTypesController extends Controller
         // Save it
         if (Events::$plugin->getEventTypes()->saveEventType($eventType)) {
             $this->setSuccessFlash(Craft::t('events', 'Event type saved.'));
+
+            // Warn rather than refuse, as event types with such a format already exist and their tickets keep their SKUs
+            if (TicketSkuFormat::isSameForEverySession($eventType)) {
+                Craft::$app->getSession()->setNotice(Craft::t('events', 'This Ticket SKU Format gives the tickets for every session of an event the same SKU. Include something that differs between sessions, such as {example}.', [
+                    'example' => '{sessionId}',
+                ]), [
+                    'icon' => 'alert',
+                ]);
+            }
 
             $this->redirectToPostedUrl($eventType);
         } else {

@@ -347,4 +347,5 @@ return [
   'Changing this order’s ticket line items won’t add or cancel purchased tickets, or check capacity. Manage its attendees in {purchasedTickets}.' => 'Changing this order’s ticket line items won’t add or cancel purchased tickets, or check capacity. Manage its attendees in {purchasedTickets}.',
   'Stop Sales When Sessions End' => 'Stop Sales When Sessions End',
   'Whether tickets stop selling once their session’s end date has passed. All-day sessions sell until the end of their last day.' => 'Whether tickets stop selling once their session’s end date has passed. All-day sessions sell until the end of their last day.',
+  'This Ticket SKU Format gives the tickets for every session of an event the same SKU. Include something that differs between sessions, such as {example}.' => 'This Ticket SKU Format gives the tickets for every session of an event the same SKU. Include something that differs between sessions, such as {example}.',
 ];

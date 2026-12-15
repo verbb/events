@@ -26,6 +26,8 @@ A ticket’s title and SKU is automatically generated based on your Event Type�
 
 The ticket’s title is also its description in Commerce, which is what carts, orders and order emails show for the line item. New event types use `{event.title} - {type.title} - {session.title}`, so tickets for two events on the same date can be told apart. Existing event types keep the format they already have, which for most is the earlier default `{type.title} - {session.title}`. If your customers buy tickets for more than one event at a time, add `{event.title}` to it, and change the **Purchased Ticket Title Format** to `{ticket.title}` so purchased tickets don’t name the event twice.
 
+A blank **Ticket SKU Format** gives each ticket a random SKU. If you set one, include something that differs between sessions, such as `{sessionId}`, and between ticket types, such as `{typeId}`. Otherwise several tickets share one SKU, and looking a ticket up by its SKU can find the wrong one. Saving an event type warns you when its format would give every session’s tickets the same SKU. It doesn’t change the SKUs of tickets that already exist.
+
 ## Purchased Ticket
 Once a Ticket has been added to a cart, and the user completes checkout, these tickets are converted to a [Purchased Ticket](docs:reference/purchased-ticket) which differentiate between a Ticket available for sale, and one that's been reserved.
 
