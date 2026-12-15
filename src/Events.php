@@ -23,6 +23,7 @@ use verbb\events\helpers\ElementIndexPermissions;
 use verbb\events\helpers\GqlRelations;
 use verbb\events\helpers\TicketTypePermissions;
 use verbb\events\helpers\TicketCapacity;
+use verbb\events\helpers\TicketLineItems;
 use verbb\events\helpers\EventQuery as EventQueryHelper;
 use verbb\events\fields\Events as EventsField;
 use verbb\events\fieldlayoutelements as LayoutFields;
@@ -136,6 +137,7 @@ class Events extends Plugin
             ElementIndexPermissions::registerRequestHandlers();
             $this->_registerCpRoutes();
             $this->_registerElementIndexPermissions();
+            $this->_registerTemplateHooks();
         }
 
         if (Craft::$app->getRequest()->getIsConsoleRequest()) {
@@ -226,6 +228,32 @@ class Events extends Plugin
 
             $event->rules['events/settings'] = 'events/settings/index';
             $event->rules['events/settings/<settingsNavItem:{handle}>'] = 'events/settings/index';
+        });
+    }
+
+    private function _registerTemplateHooks(): void
+    {
+        // Purchased tickets are only issued when an order completes, so editing a completed order's ticket line items in
+        // Commerce's order editor doesn't add or cancel any. Warn staff in the sidebar, which is in view while they edit
+        // line items (Commerce has no hook inside its line items).
+        Craft::$app->getView()->hook('cp.commerce.order.edit.details', static function(array &$context): string {
+            $order = $context['order'] ?? null;
+
+            if (!$order instanceof Order || !$order->isCompleted || !$order->id) {
+                return '';
+            }
+
+            $hasTickets = PurchasedTicket::find()->orderId($order->id)->status(null)->exists()
+                || array_filter($order->getLineItems(), static fn($lineItem) => TicketLineItems::getTicket($lineItem) !== null);
+
+            if (!$hasTickets) {
+                return '';
+            }
+
+            return Craft::$app->getView()->renderTemplate('events/purchased-tickets/_order-notice', [
+                'order' => $order,
+                'canViewPurchasedTickets' => Craft::$app->getUser()->checkPermission('events-viewPurchasedTickets'),
+            ]);
         });
     }
 

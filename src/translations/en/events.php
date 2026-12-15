@@ -344,4 +344,5 @@ return [
   'Couldn’t delete “{title}”, as it has {count, plural, =1{# purchased ticket} other{# purchased tickets}}.' => 'Couldn’t delete “{title}”, as it has {count, plural, =1{# purchased ticket} other{# purchased tickets}}.',
   'Order deleted.' => 'Order deleted.',
   'There aren’t enough remaining seats on the selected ticket.' => 'There aren’t enough remaining seats on the selected ticket.',
+  'Changing this order’s ticket line items won’t add or cancel purchased tickets, or check capacity. Manage its attendees in {purchasedTickets}.' => 'Changing this order’s ticket line items won’t add or cancel purchased tickets, or check capacity. Manage its attendees in {purchasedTickets}.',
 ];

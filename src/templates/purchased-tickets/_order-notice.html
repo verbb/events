@@ -1,0 +1,14 @@
+{# Shown on Commerce's order edit page for completed orders with tickets. See `Events::_registerTemplateHooks()`. #}
+{% set purchasedTickets = 'Purchased Tickets' | t('events') %}
+
+{# Purchased tickets are indexed by their order's reference, so search for it #}
+{% if canViewPurchasedTickets ?? false %}
+    {% set purchasedTickets = tag('a', {
+        href: url('events/purchased-tickets', { search: order ~ '' }),
+        text: purchasedTickets,
+    }) %}
+{% endif %}
+
+<p class="warning with-icon">
+    {{ 'Changing this order’s ticket line items won’t add or cancel purchased tickets, or check capacity. Manage its attendees in {purchasedTickets}.' | t('events', { purchasedTickets: purchasedTickets }) | raw }}
+</p>

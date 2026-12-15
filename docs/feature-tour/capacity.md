@@ -46,6 +46,8 @@ Events checks the combined seat requirements of the cart before payment. Adding 
 
 When an order completes, Events allocates its event tickets together. If capacity changes while an external payment is pending, the completed order is retained and no partial set of event tickets is issued. An order notice identifies the fulfillment problem so staff can review availability and arrange fulfillment or a refund before confirming attendance. Commerce 5.7 and later show this as an admin notice; earlier supported versions use an ordinary order notice.
 
+Purchased tickets are only issued when an order completes. Changing a completed order’s ticket line items in Commerce’s order editor doesn’t add or cancel purchased tickets or check capacity, so the order edit page shows a warning in its sidebar on completed orders with tickets. Cancel, duplicate or move purchased tickets in **Events → Purchased Tickets** instead. The warning links there, searching for the order’s reference, for staff who can view purchased tickets.
+
 ## Releasing Capacity
 
 When an order is cancelled or refunded, its purchased tickets should be **cancelled** so they no longer count toward capacity.
