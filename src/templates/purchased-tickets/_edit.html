@@ -122,6 +122,7 @@
         elementType: 'verbb\\events\\elements\\Ticket',
         limit: 1,
         elements: (purchasedTicket.getTicket() is defined and purchasedTicket.getTicket() ? [purchasedTicket.getTicket()]),
+        errors: purchasedTicket.getErrors('ticketId'),
     }) }}
     
     {{ forms.elementSelectField({

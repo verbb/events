@@ -1,6 +1,7 @@
 <?php
 
 use craft\db\Connection;
+use verbb\events\elements\PurchasedTicket;
 use verbb\events\elements\Ticket;
 use verbb\events\helpers\TicketCapacity;
 
@@ -143,9 +144,54 @@ try {
             }
         }
     }
+
+    // Moving a purchased ticket locks its own rows, which PostgreSQL refuses through an outer join. Sessions 1 and 2 each
+    // hold one seat. Purchased ticket 10 is on ticket 1 (session 1) with no stored seats, and 11 fills session 2.
+    foreach (array_reverse(array_keys($definitions)) as $table) {
+        $db->createCommand("TRUNCATE TABLE $table")->execute();
+    }
+    $db->createCommand()->insert('events_events', ['id' => 1, 'capacity' => null])->execute();
+    foreach ([1, 2, 3] as $id) {
+        $db->createCommand()->insert('events_sessions', ['id' => $id, 'capacity' => 1])->execute();
+    }
+    $db->createCommand()->insert('events_ticket_types', ['id' => 1, 'capacity' => 10, 'seatsPerTicket' => 1])->execute();
+    $db->createCommand()->insert('events_ticket_types', ['id' => 2, 'capacity' => 10, 'seatsPerTicket' => 1])->execute();
+    $moveTickets = [];
+    foreach ([1 => [1, 1], 2 => [2, 1], 3 => [3, 1], 4 => [1, 2]] as $id => [$sessionId, $typeId]) {
+        $db->createCommand()->insert('events_tickets', ['id' => $id, 'eventId' => 1, 'sessionId' => $sessionId, 'typeId' => $typeId])->execute();
+        $moveTickets[$id] = new Ticket(['id' => $id, 'eventId' => 1, 'sessionId' => $sessionId, 'typeId' => $typeId]);
+    }
+    foreach ([10 => [1, null], 11 => [2, 1]] as $id => [$ticketId, $seats]) {
+        $db->createCommand()->insert('elements', ['id' => $id, 'enabled' => true])->execute();
+        $db->createCommand()->insert('events_purchased_tickets', ['id' => $id, 'eventId' => 1, 'sessionId' => $ticketId, 'ticketId' => $ticketId, 'ticketTypeId' => 1, 'seats' => $seats, 'reservationStatus' => 'active'])->execute();
+    }
+    $move = static function(int $ticketId) use ($db, $moveTickets): bool {
+        $purchase = new PurchasedTicket(['id' => 10, 'eventId' => 1, 'sessionId' => $moveTickets[$ticketId]->sessionId, 'ticketId' => $ticketId, 'ticketTypeId' => $moveTickets[$ticketId]->typeId, 'seats' => 1]);
+        $purchase->setTicket($moveTickets[$ticketId]);
+        $tx = $db->beginTransaction();
+        try {
+            TicketCapacity::lockEvents([1]);
+
+            return TicketCapacity::canMove($purchase, true);
+        } finally {
+            $tx->rollBack();
+        }
+    };
+    if ($move(2)) {
+        throw new RuntimeException('PostgreSQL: a move into a full session must be refused.');
+    }
+    $checks++;
+    if (!$move(3)) {
+        throw new RuntimeException('PostgreSQL: a move into a session with a free seat must be allowed.');
+    }
+    $checks++;
+    if (!$move(4)) {
+        throw new RuntimeException('PostgreSQL: a move within its own full session must be allowed, as its seat is set aside.');
+    }
+    $checks++;
 } finally {
     foreach (array_reverse(array_keys($definitions)) as $table) {
         $db->createCommand("DROP TABLE $table")->execute();
     }
 }
-echo "Passed $checks PostgreSQL capacity isolation checks on PHP " . PHP_VERSION . ".\n";
+echo "Passed $checks PostgreSQL capacity isolation and move checks on PHP " . PHP_VERSION . ".\n";

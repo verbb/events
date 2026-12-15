@@ -641,18 +641,30 @@ class PurchasedTicket extends Element
         $this->_updateSeats($isNew);
 
         // Disabled purchased tickets don't hold a seat, so a save that adds an enabled, active one (a duplicate, or
-        // enabling a disabled one) needs a seat, as restoring a cancelled purchased ticket does
+        // enabling a disabled one) needs a seat, as restoring a cancelled purchased ticket does. So does moving one to
+        // another ticket.
         if (!$this->propagating && $this->enabled && $this->reservationStatus === self::RESERVATION_STATUS_ACTIVE && $this->eventId) {
             $duplicating = $isNew && $this->duplicateOf;
             $enabling = !$isNew && $this->id && !(new Query())->select(['enabled'])->from(Table::ELEMENTS)->where(['id' => $this->id])->scalar();
+            $stored = !$isNew && $this->id && !$enabling ? (new Query())
+                ->select(['ticketId', 'eventId'])
+                ->from('{{%events_purchased_tickets}}')
+                ->where(['id' => $this->id])
+                ->one() : null;
+            $moving = $stored && (int)$stored['ticketId'] !== (int)$this->ticketId;
 
-            if ($duplicating || $enabling) {
-                TicketCapacity::lockEvents([$this->eventId]);
+            if ($duplicating || $enabling || $moving) {
+                // A move can be to another event, so lock both
+                TicketCapacity::lockEvents(array_filter([$this->eventId, $moving ? (int)$stored['eventId'] : null]));
 
-                if (!TicketCapacity::canRestore($this, true)) {
-                    $this->addError($enabling ? 'enabled' : 'ticketId', $enabling
-                        ? Craft::t('events', 'There aren’t enough remaining seats to enable this purchased ticket.')
-                        : Craft::t('events', 'There aren’t enough remaining seats for another purchased ticket.'));
+                if (!($moving ? TicketCapacity::canMove($this, true) : TicketCapacity::canRestore($this, true))) {
+                    if ($enabling) {
+                        $this->addError('enabled', Craft::t('events', 'There aren’t enough remaining seats to enable this purchased ticket.'));
+                    } elseif ($moving) {
+                        $this->addError('ticketId', Craft::t('events', 'There aren’t enough remaining seats on the selected ticket.'));
+                    } else {
+                        $this->addError('ticketId', Craft::t('events', 'There aren’t enough remaining seats for another purchased ticket.'));
+                    }
 
                     return false;
                 }

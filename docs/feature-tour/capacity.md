@@ -64,6 +64,8 @@ Restoring a ticket also requires enough remaining capacity. If another order has
 
 A purchased ticket disabled with its **Enabled in System** switch doesn’t hold a seat, though its reservation stays active. Enabling it again, or duplicating an enabled active purchased ticket, needs enough remaining capacity.
 
+Moving an enabled, active purchased ticket to another ticket on its edit page also needs enough remaining capacity for that ticket. The seats it holds before the move count as free, so it can move within a full session or event. A move to another ticket type needs that type’s **Seats Per Ticket**.
+
 ### Order Status Changes
 
 When a Commerce order moves to one of the configured **Release Capacity Order Statuses** (Settings → Events → Tickets), Events automatically cancels all active purchased tickets for that order.

@@ -159,6 +159,52 @@ class TicketCapacity
     }
 
     /**
+     * Returns whether a purchased ticket fits the ticket it's being moved to. The seats it holds where it's stored now
+     * are set aside, so it can move within a full session or event.
+     */
+    public static function canMove(PurchasedTicket $purchase, bool $lock = false): bool
+    {
+        $ticket = $purchase->getTicket();
+
+        // A script may set only `ticketId`, leaving the ticket loaded before
+        if ($ticket && $ticket->id !== (int)$purchase->ticketId) {
+            $ticket = Ticket::find()->id($purchase->ticketId)->status(null)->one();
+        }
+
+        if (!$ticket || !$purchase->id) {
+            return false;
+        }
+
+        // PostgreSQL can't lock the nullable side of an outer join, so only lock the purchased ticket's own rows
+        $stored = self::_rows((new Query())
+            ->select(['pt.eventId', 'pt.sessionId', 'pt.ticketId', 'pt.ticketTypeId', 'pt.seats', 'pt.reservationStatus', 'el.enabled', 'el.dateDeleted'])
+            ->from(['pt' => '{{%events_purchased_tickets}}'])
+            ->innerJoin(['el' => Table::ELEMENTS], '[[el.id]] = [[pt.id]]')
+            ->where(['pt.id' => $purchase->id]), $lock)[0] ?? null;
+        $state = self::_state([$ticket], $lock);
+
+        // Take back the seats it holds now, counted as `_used()` counts them
+        if ($stored && $stored['reservationStatus'] === PurchasedTicket::RESERVATION_STATUS_ACTIVE && $stored['enabled'] && $stored['dateDeleted'] === null) {
+            $seats = $stored['seats'] !== null ? (int)$stored['seats'] : max(1, (int)(new Query())
+                ->select(['seatsPerTicket'])
+                ->from('{{%events_ticket_types}}')
+                ->where(['id' => $stored['ticketTypeId']])
+                ->scalar());
+
+            foreach (['eventId', 'sessionId', 'ticketId'] as $key) {
+                $id = (int)$stored[$key];
+
+                if (isset($state['used'][$key][$id])) {
+                    $state['used'][$key][$id] = max(0, $state['used'][$key][$id] - $seats);
+                }
+            }
+        }
+
+        // It takes the seats of the ticket type it's moving to, which `PurchasedTicket::beforeSave()` has already set
+        return self::_fits([$ticket->id => 1], $state, $purchase->seats);
+    }
+
+    /**
      * Forgets the used seats memoised for cart validation. `PurchasedTickets::clearCountCaches()` calls this.
      */
     public static function clearCache(): void

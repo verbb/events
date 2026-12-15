@@ -343,4 +343,5 @@ return [
   'Couldn’t delete “{name}”. Event types with purchased tickets can’t be deleted.' => 'Couldn’t delete “{name}”. Event types with purchased tickets can’t be deleted.',
   'Couldn’t delete “{title}”, as it has {count, plural, =1{# purchased ticket} other{# purchased tickets}}.' => 'Couldn’t delete “{title}”, as it has {count, plural, =1{# purchased ticket} other{# purchased tickets}}.',
   'Order deleted.' => 'Order deleted.',
+  'There aren’t enough remaining seats on the selected ticket.' => 'There aren’t enough remaining seats on the selected ticket.',
 ];
