@@ -9,10 +9,18 @@ use craft\commerce\records\PurchasableStore as PurchasableStoreRecord;
 use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
 
+use yii\db\Expression;
+
 use Throwable;
 
 final class TicketPurchasableStoreSync
 {
+    // Constants
+    // =========================================================================
+
+    private const CHUNK_SIZE = 5000;
+
+
     // Static Methods
     // =========================================================================
 
@@ -150,23 +158,47 @@ final class TicketPurchasableStoreSync
             ->where(['tickets.typeId' => $ticketType->id])
             ->all();
 
-        // Compare at the column's precision so an unchanged price does no work.
-        $staleIdsByStore = [];
-
-        foreach ($rows as $row) {
-            if (round((float)$row['basePrice'], 4) !== round($price, 4)) {
-                $staleIdsByStore[(int)$row['storeId']][] = (int)$row['purchasableId'];
-            }
+        foreach ($rows as $key => $row) {
+            $rows[$key]['price'] = $price;
         }
 
-        foreach ($staleIdsByStore as $storeId => $ticketIds) {
-            Db::update(PurchasableStoreRecord::tableName(), ['basePrice' => $price], [
-                'purchasableId' => $ticketIds,
-                'storeId' => $storeId,
-            ]);
+        self::_syncStalePrices($rows, true);
+    }
 
+    /**
+     * Brings every ticket's store rows in line with its ticket type's price, for sites whose rows went stale before
+     * ticket type saves kept them in step. Returns the corrected ticket IDs by store ID, and leaves queueing their
+     * catalog pricing to the caller.
+     */
+    public static function syncAllTicketTypePrices(): array
+    {
+        if (!Commerce::getInstance()) {
+            return [];
+        }
+
+        // Only the stale rows. Both columns are decimal(14,4), so the comparison is exact.
+        $rows = (new Query())
+            ->select(['stores.purchasableId', 'stores.storeId', 'stores.basePrice', 'ticketTypes.price'])
+            ->from(['stores' => PurchasableStoreRecord::tableName()])
+            ->innerJoin(['tickets' => '{{%events_tickets}}'], '[[tickets.id]] = [[stores.purchasableId]]')
+            ->innerJoin(['ticketTypes' => '{{%events_ticket_types}}'], '[[ticketTypes.id]] = [[tickets.typeId]]')
+            ->where(['or',
+                ['stores.basePrice' => null],
+                ['not', ['stores.basePrice' => new Expression('COALESCE([[ticketTypes.price]], 0)')]],
+            ])
+            ->all();
+
+        return self::_syncStalePrices($rows, false);
+    }
+
+    /**
+     * Queues Commerce's catalog pricing job for tickets in one store, in chunks.
+     */
+    public static function queueCatalogPricing(array $ticketIds, int $storeId): void
+    {
+        foreach (array_chunk($ticketIds, self::CHUNK_SIZE) as $chunk) {
             Commerce::getInstance()->getCatalogPricing()->createCatalogPricingJob([
-                'purchasableIds' => $ticketIds,
+                'purchasableIds' => $chunk,
                 'storeId' => $storeId,
             ]);
         }
@@ -284,5 +316,44 @@ final class TicketPurchasableStoreSync
             ->one();
 
         return $ticketData ?: null;
+    }
+
+    private static function _syncStalePrices(array $rows, bool $queueCatalogPricing): array
+    {
+        // Compare at the column's precision so an unchanged price does no work.
+        $staleIds = [];
+
+        foreach ($rows as $row) {
+            $price = round((float)($row['price'] ?? 0), 4);
+
+            if ($row['basePrice'] === null || round((float)$row['basePrice'], 4) !== $price) {
+                $staleIds[(int)$row['storeId']][(string)$price][] = (int)$row['purchasableId'];
+            }
+        }
+
+        // Updates by store and price, then catalog pricing per store, as Commerce queues after saving a purchasable.
+        // Chunked to stay well inside PostgreSQL's limit on bound parameters.
+        $ticketIdsByStore = [];
+
+        foreach ($staleIds as $storeId => $idsByPrice) {
+            $ticketIdsByStore[$storeId] = [];
+
+            foreach ($idsByPrice as $price => $ticketIds) {
+                foreach (array_chunk($ticketIds, self::CHUNK_SIZE) as $chunk) {
+                    Db::update(PurchasableStoreRecord::tableName(), ['basePrice' => (float)$price], [
+                        'purchasableId' => $chunk,
+                        'storeId' => $storeId,
+                    ]);
+                }
+
+                $ticketIdsByStore[$storeId] = array_merge($ticketIdsByStore[$storeId], $ticketIds);
+            }
+
+            if ($queueCatalogPricing) {
+                self::queueCatalogPricing($ticketIdsByStore[$storeId], $storeId);
+            }
+        }
+
+        return $ticketIdsByStore;
     }
 }

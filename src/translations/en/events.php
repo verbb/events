@@ -156,6 +156,7 @@ return [
   'Ticket updates didn’t finish. Apply them again.' => 'Ticket updates didn’t finish. Apply them again.',
   'The event couldn’t be found when the ticket updates ran. Apply them again.' => 'The event couldn’t be found when the ticket updates ran. Apply them again.',
   'Updating event tickets' => 'Updating event tickets',
+  'Updating ticket catalog prices' => 'Updating ticket catalog prices',
   'Updating tickets…' => 'Updating tickets…',
   'Plugin name for the end user.' => 'Plugin name for the end user.',
   'Post Date' => 'Post Date',
