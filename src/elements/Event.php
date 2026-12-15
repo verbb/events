@@ -437,6 +437,7 @@ class Event extends Element
     private ?TicketCollection $_tickets = null;
     private ?array $_ticketTypeRemainingSeats = null;
     private ?NestedElementManager $_ticketManager = null;
+    private bool $_titleChanged = false;
 
 
     // Public Methods
@@ -1236,6 +1237,18 @@ class Event extends Element
             }
         }
 
+        // Tickets and purchased tickets are indexed by the event's title, so note a rename for `afterPropagate()`. Read
+        // the stored title, as applying a draft doesn't mark the title as changed.
+        if (!$isNew && !$this->propagating && !$this->getIsDraft() && !$this->getIsRevision()) {
+            $storedTitle = (new Query())
+                ->select(['title'])
+                ->from(Table::ELEMENTS_SITES)
+                ->where(['elementId' => $this->id, 'siteId' => $this->siteId])
+                ->scalar();
+
+            $this->_titleChanged = $storedTitle !== $this->title;
+        }
+
         // Make sure the field layout is set correctly
         $this->fieldLayoutId = $this->getType()->fieldLayoutId;
 
@@ -1318,9 +1331,11 @@ class Event extends Element
             Events::$plugin->getEventTicketUpdates()->queueUpdate($this);
         }
 
-        // A Ticket Title Format can include event content, and Commerce stores ticket titles as their descriptions
+        // A Ticket Title Format can include event content, and Commerce stores ticket titles as their descriptions.
+        // Tickets and purchased tickets are also indexed by the event's title.
         if (!$isNew && !$this->getIsDraft() && !$this->getIsRevision()) {
-            TicketDescriptions::sync(['eventId' => $this->id, 'siteId' => $this->siteId]);
+            TicketDescriptions::sync(['eventId' => $this->id, 'siteId' => $this->siteId], $this->_titleChanged ? [$this->id] : []);
+            $this->_titleChanged = false;
         }
     }
 

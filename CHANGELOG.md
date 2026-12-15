@@ -17,6 +17,7 @@
 - Deleting a completed order now cancels its purchased tickets, which releases their seats. They can’t be restored while the order is in the trash.
 - Moving a purchased ticket to another ticket in the control panel now needs a free seat on that ticket, as restoring one does.
 - Commerce’s order edit page now warns that changing a completed order’s ticket line items doesn’t add or cancel purchased tickets.
+- Ticket and purchased ticket searches now find the new name or date after an event, session or ticket type is renamed or rescheduled. Their search indexes are updated in the queue.
 - Improved the performance of ticket capacity checks on cart updates, checkout and purchased ticket restores for events with many purchased tickets. Used seats are now counted in the database and shared across the checks in a request.
 - Improved the performance of checking whether sessions and ticket types are available.
 - Improved the performance of ticket updates for events with many sessions and ticket types.
