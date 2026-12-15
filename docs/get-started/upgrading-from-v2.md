@@ -11,6 +11,14 @@ If your existing site used an event capacity of `0` to mean no event-wide limit,
 
 Change only events that were intended to be unlimited. Do not run a blanket update over every zero-capacity event: some may deliberately be closed for sales. Back up the database, clear the capacity on the affected events, and check availability for a representative session and ticket type before reopening sales.
 
+### Ticket SKUs
+
+The SKUs you set on tickets in Events 2 aren't carried over. Events 3 generates each ticket's SKU from the event type's **Ticket SKU Format** setting, and event types migrated from Events 2 don't have one, so every migrated ticket gets a new, random 10-character SKU. Tickets generated later get one too, until you set a format.
+
+Orders placed before the upgrade keep the Events 2 SKU on their line items, including in each line item's snapshot, so past orders still show the SKU that was sold. Orders placed after the upgrade use the new SKUs, so a report that groups sales by SKU lists a ticket's Events 2 and Events 3 sales separately.
+
+If a stock, accounting or fulfilment system, a template or a custom module looks tickets up by SKU, set a **Ticket SKU Format** on each event type that includes something different for each session, so every ticket gets its own SKU, then re-save the existing tickets with the [`resave/events-tickets`](docs:developers/console-commands#resave-events-tickets) console command to apply it. Update anything that stored the Events 2 SKUs to match. See [Title and SKU](docs:feature-tour/tickets#title-and-sku) for how ticket SKUs are generated.
+
 ## Architecture
 The biggest change to Events 3 is the major change in content architecture for the plugin and managing events. It's best to familiarise yourself with the change in behaviour, particularly if you customise or extend the Events plugin.
 
