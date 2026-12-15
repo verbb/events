@@ -125,9 +125,10 @@ abstract class Frequency extends Component implements FrequencyInterface
         if ($this->repeatEnd->type === 'after') {
             return $occurrences < $this->repeatEnd->count;
         } elseif ($this->repeatEnd->type === 'until') {
-            // Ensure that time doesn't factor into dates, just in case
-            $repeatEndDate = (clone $this->repeatEnd->date)->modify('t 00:00:00');
-            $startDate = (clone $startDate)->modify('t 00:00:00');
+            // Compare calendar dates in the end date's time zone, which is the one it was picked in. The occurrences can
+            // follow another time zone, where the same moment can fall on another day.
+            $repeatEndDate = $this->repeatEnd->date->format('Y-m-d');
+            $startDate = (clone $startDate)->setTimezone($this->repeatEnd->date->getTimezone())->format('Y-m-d');
 
             return $startDate <= $repeatEndDate;
         }

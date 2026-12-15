@@ -10,6 +10,7 @@ use verbb\events\elements\actions\DeleteSessions;
 use verbb\events\elements\db\SessionQuery;
 use verbb\events\elements\traits\IntegerInputTrait;
 use verbb\events\elements\traits\PurchasedTicketTrait;
+use verbb\events\fieldlayoutelements\SessionStartDateTimeField;
 use verbb\events\frequencies;
 use verbb\events\helpers\TicketDescriptions;
 use verbb\events\models\EventType;
@@ -32,6 +33,7 @@ use craft\elements\User;
 use craft\helpers\App;
 use craft\helpers\Cp;
 use craft\helpers\Component as ComponentHelper;
+use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
 use craft\helpers\ElementHelper;
 use craft\helpers\Html;
@@ -270,6 +272,7 @@ class Session extends Element implements NestedElementInterface
     private ?TicketCollection $_tickets = null;
     private ?string $_eventSlug = null;
     private ?string $_eventTypeHandle = null;
+    private ?string $_timeZone = null;
 
 
     // Public Methods
@@ -434,6 +437,20 @@ class Session extends Element implements NestedElementInterface
             }
 
             $values['frequency'] = $typedFrequency;
+        }
+
+        // A time zone chosen with the start date's time zone picker, when the field layout shows it. Craft converts the
+        // posted dates to the editor's time zone, so keep the choice for generating recurring occurrences. Date inputs
+        // without the picker post the editor's time zone too, and the picker starts on it, so only a different time
+        // zone is a choice.
+        $startDateField = $this->getFieldLayout()?->getFirstElementByType(SessionStartDateTimeField::class);
+
+        if ($startDateField?->showTimeZone && is_array($values['startDate'] ?? null) && is_string($values['startDate']['timezone'] ?? null)) {
+            $postedTimeZone = DateTimeHelper::normalizeTimeZone($values['startDate']['timezone']);
+
+            if ($postedTimeZone && (new DateTimeZone($postedTimeZone))->getName() !== (new DateTimeZone(Craft::$app->getTimeZone()))->getName()) {
+                $this->_timeZone = $postedTimeZone;
+            }
         }
 
         if (array_key_exists('occurrenceRange', $values)) {
@@ -643,7 +660,7 @@ class Session extends Element implements NestedElementInterface
             $formatter = Craft::$app->getFormatter();
             $appTimeZone = Craft::$app->getTimeZone();
             $formatterTimeZone = $formatter->timeZone;
-            $systemTimeZone = App::parseEnv(Craft::$app->getConfig()->getGeneral()->timezone ?? Craft::$app->getProjectConfig()->get('system.timeZone')) ?: $appTimeZone;
+            $systemTimeZone = $this->_getSystemTimeZone();
 
             try {
                 Craft::$app->setTimeZone($systemTimeZone);
@@ -1098,7 +1115,40 @@ class Session extends Element implements NestedElementInterface
 
     private function _getRecurringSessionDates(): array
     {
-        $dates = $this->frequency->getRecurringSessionDates($this);
+        // Occurrences repeat the session's time of day in the system time zone, rather than the preferred time zone of
+        // whoever saves it, which Craft uses for CP requests. Otherwise they drift by an hour or two whenever one of
+        // the two time zones changes for daylight saving. A time zone chosen with the session's own picker wins.
+        $timeZone = new DateTimeZone($this->_timeZone ?? $this->_getSystemTimeZone());
+        $frequency = $this->frequency;
+
+        // Weekly repeat days were picked against the start date as it was entered, which can fall on another day in
+        // the time zone the series follows. Move them by the same number of days.
+        $enteredDay = new DateTime($this->startDate->format('Y-m-d'), new DateTimeZone('UTC'));
+        $day = new DateTime((clone $this->startDate)->setTimezone($timeZone)->format('Y-m-d'), new DateTimeZone('UTC'));
+        $dayShift = (int)$enteredDay->diff($day)->format('%r%a');
+
+        if ($dayShift && $frequency instanceof frequencies\Weekly) {
+            $weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+            $frequency = clone $frequency;
+            $frequency->repeatDays = array_values(array_unique(array_map(static function($repeatDay) use ($weekdays, $dayShift) {
+                $index = array_search(strtolower((string)$repeatDay), $weekdays, true);
+
+                return $index === false ? $repeatDay : $weekdays[(($index + $dayShift) % 7 + 7) % 7];
+            }, $frequency->repeatDays)));
+        }
+
+        // Generate from copies of the dates in that time zone, leaving the session's own dates as they are
+        $startDate = $this->startDate;
+        $endDate = $this->endDate;
+
+        try {
+            $this->startDate = (clone $startDate)->setTimezone($timeZone);
+            $this->endDate = (clone $endDate)->setTimezone($timeZone);
+            $dates = $frequency->getRecurringSessionDates($this);
+        } finally {
+            $this->startDate = $startDate;
+            $this->endDate = $endDate;
+        }
 
         if (count($dates) + 1 > Frequency::MAX_OCCURRENCES) {
             throw new OverflowException(Craft::t('events', 'Recurring sessions are limited to {count} total occurrences.', [
@@ -1107,6 +1157,11 @@ class Session extends Element implements NestedElementInterface
         }
 
         return $dates;
+    }
+
+    private function _getSystemTimeZone(): string
+    {
+        return App::parseEnv(Craft::$app->getConfig()->getGeneral()->timezone ?? Craft::$app->getProjectConfig()->get('system.timeZone')) ?: Craft::$app->getTimeZone();
     }
 
     private function _updateDuplicateGroup(self $source): void

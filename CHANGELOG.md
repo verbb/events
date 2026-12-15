@@ -117,6 +117,7 @@
 - Fixed event type tax and shipping categories not matching between environments when deployed with project config. Project config now stores each category’s handle beside its ID and applies by handle, falling back to the ID. Commit `config/project` after updating.
 - Fixed ticket and purchased ticket queries returning every ticket when given an empty list, such as `eventId([])`. They now return nothing, like session and ticket type queries.
 - Fixed ticket queries ignoring `orderBy`, `fixedOrder` and `inReverse`. Tickets still follow their session, then their ticket type, when no order is given, and the control panel sorts them with a new Session Order option.
+- Fixed recurring sessions following the time zone of the person who created them, which moved occurrences by an hour or two around daylight saving. They now keep their time in the system time zone, or in the time zone chosen for the start date.
 
 ### Deprecated
 - Deprecated the `allDay` event, `quantity` ticket and `user` purchased ticket GraphQL fields, which always return `null`.

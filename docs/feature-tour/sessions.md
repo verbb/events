@@ -30,6 +30,8 @@ You can set a session to happen:
 
 These recurrence rules define how the session repeats over time, allowing you to easily manage events that happen more than once. Based on your selected frequency, individual sessions are automatically generated to match your recurrence settings.
 
+Every occurrence starts and ends at the same time of day as the first session in the system time zone, set under **Settings → General → Time Zone**. Occurrences stay at that local time across daylight saving changes, even when the person creating them has a different time zone in their account preferences. If the start date in the session field layout has **Show Time Zone** turned on and a different time zone is picked there, occurrences follow that time zone instead.
+
 ::: tip
 You can even register custom recurrence rules to extend this functionality.
 :::
