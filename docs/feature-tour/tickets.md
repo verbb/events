@@ -12,6 +12,10 @@ Ticket updates are processed in Craft’s queue, so larger events won’t block 
 
 Changing element attributes such as Session dates or Ticket Type pricing doesn't require tickets to be regenerated, as they are dynamically resolved.
 
+Enabling a session or ticket type is the exception. Disabling one takes its tickets off sale straight away, and applying ticket updates while it's disabled saves its tickets as disabled as well. When you enable it again, those tickets stay off sale until ticket updates are applied again, and the **Ticket Status** panel shows that ticket updates are pending.
+
+This matters when you prepare a ticket type to go on sale later. Say an event has an Early Bird ticket type, and you add a Standard ticket type that's disabled until Early Bird sells out, then apply ticket updates. When Standard goes on sale, enable it, save the event and click **Apply ticket updates**. Until the update finishes, Standard tickets can't be added to a cart. The same applies to a session you enable after ticket updates were applied.
+
 ### Auto-Apply
 By default, ticket updates must be applied manually. To automatically queue updates when saving an event with pending changes, enable **Apply Pending Ticket Updates** under Settings → Events → Tickets, or set `applyPendingTicketUpdates` to `true` in your [config file](docs:get-started/configuration).
 
