@@ -25,6 +25,8 @@ A ticket’s title and SKU is automatically generated based on your Event Type�
 ## Purchased Ticket
 Once a Ticket has been added to a cart, and the user completes checkout, these tickets are converted to a [Purchased Ticket](docs:reference/purchased-ticket) which differentiate between a Ticket available for sale, and one that's been reserved.
 
+A purchased ticket’s title comes from the event type’s **Purchased Ticket Title Format**. It can use the purchased ticket’s [properties](docs:reference/purchased-ticket#properties), such as `{event.title} - {session.title}`, and the order’s reference with `{order.reference}`. The reference is shown as the store’s **Order Reference Number Format** builds it, wherever titles appear, including to anyone holding the ticket, so check that format holds nothing you wouldn’t print on a ticket. Other order and line item details can’t be used, because titles can appear on the ticket check-in page. If the format can’t be rendered, the purchased ticket uses its event and ticket titles instead, and the reason is logged.
+
 ## Stock
 Ticket stock is calculated from the most restrictive remaining capacity available to the generated ticket. That can include the ticket type, the ticket’s session, and the parent event.
 

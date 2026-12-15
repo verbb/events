@@ -14,9 +14,9 @@ use verbb\events\models\EventType;
 use verbb\events\models\EventTypeSite;
 use yii\log\Logger;
 
-// The Purchased Ticket Title Format can use the purchased ticket's own documented properties. A format that can't
-// render, or renders to nothing, is logged and leaves the default title in place, rather than blanking every
-// purchased ticket of the type.
+// The Purchased Ticket Title Format can use the purchased ticket's own documented properties, plus the order's
+// reference and nothing else of the order. A format that can't render, or renders to nothing, is logged and leaves
+// the default title in place, rather than blanking every purchased ticket of the type.
 
 $appPath = getenv('VERBB_TEST_APP');
 $database = getenv('VERBB_TEST_DISPOSABLE_DATABASE');
@@ -99,6 +99,14 @@ try {
         '{eventId}-{sessionId}-{ticketId}-{orderId}' => implode('-', [$event->id, $session->id, $ticket->id, $order->id]),
         '{event.title}{% if isCancelled %} (cancelled){% endif %} {reservationStatus}' => 'Spring Concert active',
         '{{ object.checkedIn ? "In" : "Out" }} {{ object.isActive ? "Active" : "" }}' => 'Out Active',
+        // The order's reference is the one order detail a title can use
+        '{event.title} {order.reference}' => 'Spring Concert REF-1',
+        '{{ order.reference|lower }} {orderId}' => "ref-1 {$order->id}",
+        // Nothing else is reachable through it
+        '{{ order|keys|join(",") }}' => 'reference',
+        '{% for k, v in order %}{{ k }}={{ v }};{% endfor %}' => 'reference=REF-1;',
+        // `order` as plain text only costs the lookup
+        '{event.title} in order' => 'Spring Concert in order',
     ];
 
     foreach ($formats as $format => $expected) {
@@ -108,9 +116,54 @@ try {
 
     $check($warnings('purchased ticket title format') === 0, 'The documented properties log nothing.');
 
-    // The order's and customer's details stay out of reach, and a typo can't render either. Each of them keeps the
-    // default title and says why in the log, once per format.
-    foreach (['{order.email}', '{event.title} {order.reference}', '{customer.email}', '{lineItem.sku}', '{ticketType.price}', '{event.titel}'] as $format) {
+    // A format that doesn't name `order` doesn't look the order up, and one that does reads only its reference, once
+    // for the request however many of its tickets load.
+    $app->db->enableLogging = true;
+    $app->db->enableProfiling = true;
+    $references = new ReflectionProperty(PurchasedTicket::class, '_orderReferences');
+    $orderQueries = static fn(): int => count(array_filter(Craft::getLogger()->messages, static fn($message) => $message[1] === Logger::LEVEL_PROFILE_BEGIN && is_string($message[0]) && str_contains($message[0], 'commerce_orders')));
+    $references->setValue(null, []);
+    $queries = $orderQueries();
+
+    foreach (['{event.title} - {ticket.title}', '{ticketType.title} {orderId}', '{{ object.isActive ? "Active" : "" }}'] as $format) {
+        $load($format, $purchased->id);
+    }
+
+    $check($orderQueries() === $queries, 'Formats that don’t name the order don’t look it up, got ' . ($orderQueries() - $queries) . ' order queries.');
+    $check($references->getValue() === [], 'Formats that don’t name the order don’t keep a reference.');
+
+    foreach (range(1, 3) as $i) {
+        $check($load('{order.reference}', $purchased->id) === 'REF-1', 'The reference renders on each load.');
+    }
+
+    $check($orderQueries() === $queries + 1, 'The reference is looked up once for the request, got ' . ($orderQueries() - $queries) . ' order queries.');
+
+    // The rest of the order, its line items and the customer stay out of reach, and a typo can't render either. Each
+    // of them keeps the default title and says why in the log, once per format.
+    $refused = [
+        '{order.email}',
+        '{order.number}',
+        '{order.id}',
+        '{order.customer.email}',
+        '{order.billingAddress}',
+        '{order}',
+        '{{ order.getLineItems()|length }}',
+        '{{ order.lineItems|length }}',
+        '{{ order.reference ~ order.email }}',
+        '{{ order.reference|merge([order.email])|join }}',
+        '{{ attribute(order, "email") }}',
+        '{{ _variables.order.email }}',
+        '{{ object.order.reference }}',
+        '{{ object.getOrder().email }}',
+        '{{ object.lineItem.order.email }}',
+        '{customer.email}',
+        '{lineItem.sku}',
+        '{lineItem.description}',
+        '{ticketType.price}',
+        '{event.titel}',
+    ];
+
+    foreach ($refused as $format) {
         $title = $load($format, $purchased->id);
         $check($title === $default, "The format “{$format}” keeps the default title, got " . var_export($title, true) . '.');
         $load($format, $purchased->id);
@@ -129,6 +182,15 @@ try {
     $orphan = new PurchasedTicket(['eventId' => $event->id, 'sessionId' => $session->id, 'ticketTypeId' => $ticketType->id, 'checkedIn' => false]);
     $save($orphan);
     $check($load('{event.title} - {ticket.title}', $orphan->id) === 'Spring Concert', 'A purchased ticket without its ticket is still titled with its event.');
+
+    // Without an order there's no reference to show
+    $check($load('{order.reference}', $orphan->id) === 'Spring Concert', 'A purchased ticket without an order keeps the default title.');
+
+    // Nor once the order is trashed, which `getOrder()` doesn't return either. The reference kept for the request is
+    // cleared first, as a later request wouldn't have it.
+    $check($app->elements->deleteElement($order), 'The order can be trashed.');
+    $references->setValue(null, []);
+    $check($load('{order.reference}', $purchased->id) === $default, 'A purchased ticket whose order is trashed keeps the default title.');
 } finally {
     $transaction->rollBack();
 }

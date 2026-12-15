@@ -9,6 +9,7 @@
 - Added `verbb\events\elements\PurchasedTicket::getFirstName()`, `getLastName()` and `getEmail()`, so purchased tickets have `firstName`, `lastName` and `email`.
 - Added `verbb\events\elements\PurchasedTicket::$seats`.
 - Added the Stop Sales When Sessions End setting, which stops selling a session’s tickets once it has ended. It’s on for new installs and off for existing sites, so check it after updating, especially for recurring events.
+- Added support for `{order.reference}` in the Purchased Ticket Title Format. Other order and line item details still can’t be used.
 
 ### Changed
 - Sessions with purchased tickets can no longer be deleted on their own, and the message says how many they have. Deleting the whole event still deletes its sessions.
@@ -79,7 +80,7 @@
 - Fixed capacity, allowed quantity and seats per ticket inputs saving non-integer text such as “1,000” or “unlimited” as a different number. They now show a validation error.
 - Fixed ticket types accepting an Allowed Qty minimum greater than the maximum, or a negative limit, which made their tickets impossible to buy.
 - Fixed an error when saving sessions, tickets or purchased tickets whose title format rendered more than 255 characters. Their titles are now cut to fit.
-- Fixed purchased tickets losing their titles when the Purchased Ticket Title Format used properties such as `session`, `ticketType` or `reservationStatus`. Formats that can’t be rendered, including those using order or line item details, or that render to nothing, are now logged and the default title is used instead.
+- Fixed purchased tickets losing their titles when the Purchased Ticket Title Format used properties such as `session`, `ticketType` or `reservationStatus`. Formats that can’t be rendered, including those using line item details or order details other than the reference, or that render to nothing, are now logged and the default title is used instead.
 - Fixed Commerce’s order editor listing and searching tickets by an outdated title after their ticket type, session, event or Ticket Title Format changed. ([#182](https://github.com/verbb/events/issues/182))
 - Fixed tickets not being found by their name or event when searching for them in the control panel. ([#202](https://github.com/verbb/events/issues/202))
 - Fixed purchased tickets still being found by their old event, ticket or order in control panel searches after they were moved to another one.

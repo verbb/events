@@ -35,7 +35,7 @@ class Templates extends BaseTemplates
             Session::class => ['dateSummary', 'allDay', 'capacity', 'startDate', 'endDate', 'event', 'eventId'],
             Ticket::class => ['sku', 'event', 'eventId', 'session', 'sessionId', 'type', 'typeId'],
             // The purchased ticket's own documented properties. `order` and `lineItem` are left out on purpose, as they
-            // lead to the buyer's details.
+            // lead to the buyer's details. `PurchasedTicket::getDynamicTitle()` passes the order's reference on its own.
             PurchasedTicket::class => ['event', 'eventId', 'session', 'sessionId', 'ticket', 'ticketId', 'ticketType', 'orderId', 'lineItemId', 'checkedIn', 'checkedInDate', 'reservationStatus', 'cancelledAt', 'cancelledReason', 'isActive', 'isCancelled'],
         ] + parent::getDefaultSandboxedAllowedProperties();
     }

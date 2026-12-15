@@ -27,6 +27,7 @@ use craft\models\FieldLayout;
 use craft\models\FieldLayoutTab;
 
 use craft\commerce\Plugin as Commerce;
+use craft\commerce\db\Table as CommerceTable;
 use craft\commerce\models\LineItem;
 use craft\commerce\elements\Order;
 
@@ -291,6 +292,7 @@ class PurchasedTicket extends Element
     // public ?string $ticketSku = null;
 
     private static array $_failedTitleFormats = [];
+    private static array $_orderReferences = [];
     private ?Event $_event = null;
     private ?Session $_session = null;
     private ?Ticket $_ticket = null;
@@ -373,8 +375,17 @@ class PurchasedTicket extends Element
     public function getDynamicTitle(): ?string
     {
         if ($eventType = $this->getEvent()?->getType()) {
+            $variables = [];
+
+            // Titles can show on a check-in page open to anyone, so `order` stays out of the sandbox's allowed
+            // properties. The format gets a plain array holding only the order's reference instead, which keeps the
+            // rest of the order and its line items out of reach. It's only looked up when the format names `order`.
+            if (preg_match('/\border\b/', $eventType->purchasedTicketTitleFormat)) {
+                $variables['order'] = ['reference' => $this->_getOrderReference()];
+            }
+
             try {
-                $title = Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($eventType->purchasedTicketTitleFormat, $this);
+                $title = Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($eventType->purchasedTicketTitleFormat, $this, $variables);
 
                 if (trim($title) !== '') {
                     return $title;
@@ -934,6 +945,38 @@ class PurchasedTicket extends Element
         }
 
         return null;
+    }
+
+    private function _getOrderReference(): ?string
+    {
+        if (!$this->orderId) {
+            return null;
+        }
+
+        if ($this->_order) {
+            return $this->_order->reference;
+        }
+
+        // Titles are rendered for every purchased ticket that's loaded, and an order's tickets usually load together,
+        // so read only the reference and keep it for the request. A queue worker keeps it until the worker restarts,
+        // so a reference edited in the control panel can show there for a while. Only a found reference is kept.
+        // Trashed orders are left out, as `getOrder()` leaves them out.
+        if (!isset(self::$_orderReferences[$this->orderId])) {
+            $reference = (new Query())
+                ->select(['orders.reference'])
+                ->from(['orders' => CommerceTable::ORDERS])
+                ->innerJoin(['elements' => Table::ELEMENTS], '[[elements.id]] = [[orders.id]]')
+                ->where(['orders.id' => $this->orderId, 'elements.dateDeleted' => null])
+                ->scalar();
+
+            if (!is_string($reference) || $reference === '') {
+                return null;
+            }
+
+            self::$_orderReferences[$this->orderId] = $reference;
+        }
+
+        return self::$_orderReferences[$this->orderId];
     }
 
     private function _logTitleFormatError(string $format, string $reason): void
