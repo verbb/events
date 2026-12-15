@@ -123,6 +123,7 @@
 - Fixed ticket queries ignoring `orderBy`, `fixedOrder` and `inReverse`. Tickets still follow their session, then their ticket type, when no order is given, and the control panel sorts them with a new Session Order option.
 - Fixed recurring sessions following the time zone of the person who created them, which moved occurrences by an hour or two around daylight saving. They now keep their time in the system time zone, or in the time zone chosen for the start date.
 - Fixed all-day sessions and events exporting to calendars as timed events, and all-day session titles showing midnight times. Existing titles update when sessions are re-saved, for example with `php craft resave/events-sessions`.
+- Fixed cancelling a checked-in purchased ticket clearing its check-in when a `beforeCheckOut` listener prevented the check-out.
 
 ### Deprecated
 - Deprecated the `allDay` event, `quantity` ticket and `user` purchased ticket GraphQL fields, which always return `null`.

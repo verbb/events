@@ -411,7 +411,7 @@ Event::on(PurchasedTickets::class, PurchasedTickets::EVENT_AFTER_CHECK_IN, funct
 ### The `beforeCheckOut` Event
 The event that is triggered before a purchased ticket is checked out, which clears its check-in.
 
-`$event->purchasedTicket` already has `checkedIn` set to `false` and `checkedInDate` cleared. Set `$event->isValid` to `false` to prevent the check-out from being saved. Cancelling a checked-in ticket also checks it out first, and the cancellation continues even if a listener prevents the check-out.
+`$event->purchasedTicket` already has `checkedIn` set to `false` and `checkedInDate` cleared. Set `$event->isValid` to `false` to prevent the check-out, which puts its check-in back. Cancelling a checked-in ticket also checks it out first. If a listener prevents that check-out, the ticket is still cancelled and keeps its check-in and its date.
 
 ```php
 use verbb\events\events\PurchasedTicketEvent;

@@ -630,6 +630,8 @@ class PurchasedTickets extends Component
 
     public function checkOutPurchasedTicket(PurchasedTicket $purchasedTicket): bool
     {
+        $checkedIn = $purchasedTicket->checkedIn;
+        $checkedInDate = $purchasedTicket->checkedInDate;
         $purchasedTicket->checkedIn = false;
         $purchasedTicket->checkedInDate = null;
 
@@ -639,6 +641,10 @@ class PurchasedTickets extends Component
         $this->trigger(self::EVENT_BEFORE_CHECK_OUT, $event);
 
         if (!$event->isValid) {
+            // Keep the check-in, as a cancellation saves this same purchased ticket afterwards
+            $purchasedTicket->checkedIn = $checkedIn;
+            $purchasedTicket->checkedInDate = $checkedInDate;
+
             return false;
         }
 

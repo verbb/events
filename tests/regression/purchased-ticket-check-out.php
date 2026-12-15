@@ -13,6 +13,7 @@ use verbb\events\services\PurchasedTickets;
 use yii\base\Event as YiiEvent;
 
 // The control panel's Check out action reports whether the check-out happened, including when a listener prevents it.
+// A prevented check-out keeps the check-in, also when a cancellation checks the ticket out first.
 
 $appPath = getenv('VERBB_TEST_APP');
 $database = getenv('VERBB_TEST_DISPOSABLE_DATABASE');
@@ -105,6 +106,34 @@ try {
     $flashes = $checkOut($purchase);
     $check(!$checkedIn($purchase), 'An allowed check-out checks the ticket out.');
     $check($flashes === ['notice' => ['Ticket checked out.'], 'error' => []], 'An allowed check-out reports success: ' . json_encode($flashes));
+
+    // A prevented check-out leaves the ticket it was given checked in, with its date.
+    $check($service->checkInPurchasedTicket(PurchasedTicket::find()->id($purchase->id)->status(null)->one()), 'The fixture purchased ticket is checked in again.');
+    $stored = PurchasedTicket::find()->id($purchase->id)->status(null)->one();
+    $checkedInDate = $stored->checkedInDate;
+    $afterCheckOut = 0;
+    $countAfter = static function() use (&$afterCheckOut): void {
+        $afterCheckOut++;
+    };
+    YiiEvent::on(PurchasedTickets::class, PurchasedTickets::EVENT_BEFORE_CHECK_OUT, $prevent);
+    YiiEvent::on(PurchasedTickets::class, PurchasedTickets::EVENT_AFTER_CHECK_OUT, $countAfter);
+    $check(!$service->checkOutPurchasedTicket($stored), 'The service reports a prevented check-out.');
+    $check($stored->checkedIn && $stored->checkedInDate == $checkedInDate, 'The ticket it was given is still checked in, with its date.');
+
+    // Cancelling a checked-in ticket while a listener prevents the check-out cancels it and keeps the check-in.
+    $check($service->cancelPurchasedTicket(PurchasedTicket::find()->id($purchase->id)->status(null)->one()), 'The ticket is cancelled.');
+    $cancelled = PurchasedTicket::find()->id($purchase->id)->status(null)->one();
+    $check($cancelled->getIsCancelled(), 'The cancellation continues.');
+    $check($cancelled->checkedIn && $cancelled->checkedInDate == $checkedInDate, 'The cancelled ticket keeps its check-in and date: ' . json_encode($cancelled->getAttributes(['checkedIn', 'checkedInDate'])));
+    $check($afterCheckOut === 0, 'No check-out is reported.');
+    YiiEvent::off(PurchasedTickets::class, PurchasedTickets::EVENT_BEFORE_CHECK_OUT, $prevent);
+
+    // Without the listener, cancelling checks the ticket out as before.
+    $other = new PurchasedTicket(['eventId' => $event->id, 'sessionId' => $session->id, 'ticketTypeId' => $ticketType->id, 'ticketId' => $ticket->id]);
+    $save($other);
+    $service->checkInPurchasedTicket(PurchasedTicket::find()->id($other->id)->status(null)->one());
+    $check($service->cancelPurchasedTicket(PurchasedTicket::find()->id($other->id)->status(null)->one()) && !$checkedIn($other) && $afterCheckOut === 1, 'Cancelling without the listener checks the ticket out.');
+    YiiEvent::off(PurchasedTickets::class, PurchasedTickets::EVENT_AFTER_CHECK_OUT, $countAfter);
 } finally {
     if ($transaction->isActive) {
         $transaction->rollBack();
