@@ -28,6 +28,14 @@ use Jsvrcek\ICS\CalendarExport;
 
 class Ics extends Component
 {
+    // Constants
+    // =========================================================================
+
+    // RFC 5545 TEXT escaping. The ICS library escapes DESCRIPTION and LOCATION, but writes SUMMARY as given, and its own
+    // escaper leaves `\n`, `\,` and `\;` alone, which a plain-text title can contain.
+    private const TEXT_ESCAPES = ['\\' => '\\\\', ';' => '\;', ',' => '\,', "\r\n" => '\n', "\r" => '\n', "\n" => '\n'];
+
+
     // Public Methods
     // =========================================================================
 
@@ -127,7 +135,7 @@ class Ics extends Component
             ->setEnd($endDate)
             ->setCreated($element->dateCreated)
             ->setLastModified($element->dateUpdated)
-            ->setSummary($event->title)
+            ->setSummary(strtr((string)$event->title, self::TEXT_ESCAPES))
             ->setStatus($element->status)
             ->setUrl($event->url)
             ->setUid($element->uid);
