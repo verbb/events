@@ -2,8 +2,10 @@
 namespace verbb\events\fieldlayoutelements;
 
 use verbb\events\elements\Event;
+use verbb\events\elements\PurchasedTicket;
 use verbb\events\elements\Session;
 use verbb\events\elements\TicketType;
+use verbb\events\helpers\DraftIndexes;
 
 use Craft;
 use craft\base\ElementInterface;
@@ -49,12 +51,20 @@ class PurchasedTicketsField extends BaseNativeField
             throw new InvalidArgumentException(static::class . ' can only be used in event field layouts.');
         }
 
-        if ($element->getIsDraft()) {
+        if (!Craft::$app->getUser()->checkPermission('events-viewPurchasedTickets')) {
             return null;
         }
 
-        if (!Craft::$app->getUser()->checkPermission('events-viewPurchasedTickets')) {
-            return null;
+        // Purchased tickets only belong to the live element, so a draft of a published element lists the live
+        // element's purchases, read-only. An unpublished draft has none yet.
+        if ($element->getIsDraft()) {
+            if ($element->getIsUnpublishedDraft()) {
+                return null;
+            }
+
+            $canonical = $element->getCanonical();
+
+            return DraftIndexes::indexHtml(PurchasedTicket::class, $canonical->getPurchasedTicketManager($canonical), $canonical);
         }
 
         return $element->getPurchasedTicketManager($element)->getIndexHtml($element, [

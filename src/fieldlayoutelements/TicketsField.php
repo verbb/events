@@ -2,6 +2,8 @@
 namespace verbb\events\fieldlayoutelements;
 
 use verbb\events\elements\Event;
+use verbb\events\elements\Ticket;
+use verbb\events\helpers\DraftIndexes;
 
 use Craft;
 use craft\base\ElementInterface;
@@ -47,8 +49,16 @@ class TicketsField extends BaseNativeField
             throw new InvalidArgumentException(static::class . ' can only be used in event field layouts.');
         }
 
+        // Tickets only exist for the live event, so a draft of a published event lists the live event's tickets,
+        // read-only. An unpublished draft has none yet.
         if ($element->getIsDraft()) {
-            return null;
+            if ($element->getIsUnpublishedDraft()) {
+                return null;
+            }
+
+            $canonical = $element->getCanonical();
+
+            return DraftIndexes::indexHtml(Ticket::class, $canonical->getTicketManager(), $canonical);
         }
 
         return $element->getTicketManager()->getIndexHtml($element, [

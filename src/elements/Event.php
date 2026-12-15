@@ -1056,19 +1056,30 @@ class Event extends Element
 
         $html .= parent::getSidebarHtml($static);
 
-        $siteId = $this->_getTicketSiteId();
-        $sessions = Session::find()->eventId($this->id)->siteId($siteId)->exists();
-        $ticketTypes = TicketType::find()->eventId($this->id)->siteId($siteId)->exists();
-        $tickets = Ticket::find()->eventId($this->id)->exists();
+        // Tickets only exist for the live event, so a draft of a published event shows the live event's ticket status,
+        // read-only. Ticket updates are applied from the live event. This is separate from `$static`, which Craft sets
+        // when the whole page is read-only and which the panel has never followed.
+        $event = $this;
+        $readOnly = false;
 
-        if ((($sessions && $ticketTypes) || $tickets) && $this->getIsCanonical()) {
+        if ($this->getIsDraft() && !$this->getIsUnpublishedDraft()) {
+            $event = $this->getCanonical();
+            $readOnly = true;
+        }
+
+        $siteId = $event->_getTicketSiteId();
+        $sessions = Session::find()->eventId($event->id)->siteId($siteId)->exists();
+        $ticketTypes = TicketType::find()->eventId($event->id)->siteId($siteId)->exists();
+        $tickets = Ticket::find()->eventId($event->id)->exists();
+
+        if ((($sessions && $ticketTypes) || $tickets) && $event->getIsCanonical()) {
             $ticketUpdatesService = Events::$plugin->getEventTicketUpdates();
-            $status = $ticketUpdatesService->getEventStatusPayload($this);
-            $statusUrl = $ticketUpdatesService->getStatusUrl((int)$this->id);
+            $status = $ticketUpdatesService->getEventStatusPayload($event);
+            $statusUrl = $ticketUpdatesService->getStatusUrl((int)$event->id);
 
             $html .= Html::beginTag('fieldset', ['class' => 'field']) .
                 Html::tag('legend', Craft::t('events', 'Ticket Status'), ['class' => 'h6']) .
-                Html::tag('div', $this->_getTicketStatusWidgetHtml($status, $statusUrl)) .
+                Html::tag('div', $event->_getTicketStatusWidgetHtml($status, $statusUrl, $readOnly)) .
                 Html::endTag('fieldset');
         }
 
@@ -1810,7 +1821,7 @@ class Event extends Element
         return hash('sha256', Json::encode(array_merge(...$ids)));
     }
 
-    private function _getTicketStatusWidgetHtml(array $status, string $statusUrl): string
+    private function _getTicketStatusWidgetHtml(array $status, string $statusUrl, bool $readOnly = false): string
     {
         $state = $status['state'] ?? EventTicketUpdate::STATUS_COMPLETE;
         $progress = round(($status['progress'] ?? 0) * 100);
@@ -1824,7 +1835,8 @@ class Event extends Element
                 'events-ticket-status--' . $state,
             ],
             'style' => $this->_getTicketStatusContainerStyle($state),
-            'data-events-ticket-status' => true,
+            // The edit page polls this while an update runs and reloads when it's done, which a draft's page shouldn't
+            'data-events-ticket-status' => !$readOnly,
             'data-event-id' => $this->id,
             'data-status-url' => $statusUrl,
             'data-state' => $state,
@@ -1865,25 +1877,31 @@ class Event extends Element
         } elseif ($state === 'pending') {
             $html .= Html::tag('p', Craft::t('events', 'Changes to this event have affected your tickets and updates should be applied.'), [
                 'class' => 'events-ticket-status__message',
-            ]) .
-            Html::submitButton(Craft::t('events', 'Apply ticket updates'), [
-                'class' => 'formsubmit btn events-ticket-status__apply',
-                'data-redirect' => Craft::$app->getSecurity()->hashData('{cpEditUrl}'),
-                'data-params' => [
-                    'updateTickets' => true,
-                ],
             ]);
+
+            if (!$readOnly) {
+                $html .= Html::submitButton(Craft::t('events', 'Apply ticket updates'), [
+                    'class' => 'formsubmit btn events-ticket-status__apply',
+                    'data-redirect' => Craft::$app->getSecurity()->hashData('{cpEditUrl}'),
+                    'data-params' => [
+                        'updateTickets' => true,
+                    ],
+                ]);
+            }
         } elseif ($state === EventTicketUpdate::STATUS_FAILED) {
             $html .= Html::tag('p', Html::encode($error ?: Craft::t('events', 'Ticket updates could not be applied.')), [
                 'class' => 'events-ticket-status__error',
-            ]) .
-            Html::submitButton(Craft::t('events', 'Retry ticket updates'), [
-                'class' => 'formsubmit btn events-ticket-status__apply',
-                'data-redirect' => Craft::$app->getSecurity()->hashData('{cpEditUrl}'),
-                'data-params' => [
-                    'updateTickets' => true,
-                ],
             ]);
+
+            if (!$readOnly) {
+                $html .= Html::submitButton(Craft::t('events', 'Retry ticket updates'), [
+                    'class' => 'formsubmit btn events-ticket-status__apply',
+                    'data-redirect' => Craft::$app->getSecurity()->hashData('{cpEditUrl}'),
+                    'data-params' => [
+                        'updateTickets' => true,
+                    ],
+                ]);
+            }
         }
 
         return $html . Html::endTag('div');

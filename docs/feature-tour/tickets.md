@@ -10,6 +10,8 @@ Whenever you add or remove a Session or Ticket Type, the panel will notify you t
 
 Ticket updates are processed in Craft’s queue, so larger events won’t block the control panel while tickets are being created or removed.
 
+Tickets belong to the live event, not its drafts. While you edit a draft of a published event, the **Tickets**, **Purchased Tickets** and **Ticket Status** panels show the live event’s tickets and sales, read-only. Ticket updates are applied from the live event, once the draft has been applied. A new event that hasn’t been published yet has no tickets, so it doesn’t show these panels.
+
 Changing element attributes such as Session dates or Ticket Type pricing doesn't require tickets to be regenerated, as they are dynamically resolved.
 
 Enabling a session or ticket type is the exception. Disabling one takes its tickets off sale straight away, and applying ticket updates while it's disabled saves its tickets as disabled as well. When you enable it again, those tickets stay off sale until ticket updates are applied again, and the **Ticket Status** panel shows that ticket updates are pending.
