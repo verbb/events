@@ -243,7 +243,7 @@ When a ticket is added to a Commerce order, Commerce stores a snapshot of it on 
 ### The `beforeCaptureTicketSnapshot` Event
 The event that is triggered before a ticket’s data is captured for a line item snapshot.
 
-Add custom field handles to `$event->fields` to include those fields in the snapshot.
+Handles added to `$event->fields` are read from the ticket element itself. A ticket doesn’t hold custom field values of its own, as they belong to its session and ticket type, so the handle of a field in **Session Fields** is stored as `null` and the handle of a field in **Ticket Type Fields** is left out. To include custom field values in the snapshot, add them in the [`afterCaptureTicketSnapshot`](#the-aftercaptureticketsnapshot-event) event instead.
 
 ```php
 use verbb\events\elements\Ticket;
@@ -251,15 +251,16 @@ use verbb\events\events\CustomizeTicketSnapshotFieldsEvent;
 use yii\base\Event;
 
 Event::on(Ticket::class, Ticket::EVENT_BEFORE_CAPTURE_TICKET_SNAPSHOT, function(CustomizeTicketSnapshotFieldsEvent $event) {
-    $ticket = $event->ticket;
-    $event->fields[] = 'ticketNotes';
+    // Add session and ticket type field values in `afterCaptureTicketSnapshot` instead
 });
 ```
 
 ### The `afterCaptureTicketSnapshot` Event
 The event that is triggered after a ticket’s data is captured for a line item snapshot.
 
-`$event->fieldData` holds the captured ticket data. Listeners can add to it, change it or remove values before it’s stored.
+`$event->fieldData` holds the captured ticket data. Listeners can add to it, change it or remove values before it’s stored. This is where you add custom field values, by reading them from the ticket’s session or ticket type.
+
+The example below assumes the event type has a Plain Text field with the handle `room` in its **Session Fields** and one with the handle `ticketNotes` in its **Ticket Type Fields**. Store plain values such as text and numbers, because the snapshot is saved as JSON on the line item.
 
 ```php
 use verbb\events\elements\Ticket;
@@ -269,10 +270,16 @@ use yii\base\Event;
 Event::on(Ticket::class, Ticket::EVENT_AFTER_CAPTURE_TICKET_SNAPSHOT, function(CustomizeTicketSnapshotDataEvent $event) {
     $ticket = $event->ticket;
 
-    // Don't store the ticket's SKU
-    unset($event->fieldData['sku']);
+    // Store the session's room and the ticket type's notes
+    $event->fieldData['room'] = $ticket->getSession()?->room;
+    $event->fieldData['ticketNotes'] = $ticket->getType()?->ticketNotes;
+
+    // Don't store the ticket's dimensions
+    unset($event->fieldData['width'], $event->fieldData['height'], $event->fieldData['length'], $event->fieldData['weight']);
 });
 ```
+
+The values are then available from the line item, such as `lineItem.snapshot.ticketNotes` in an order template.
 
 ### The `beforeCaptureEventSnapshot` Event
 The event that is triggered before a ticket’s event data is captured for a line item snapshot.
