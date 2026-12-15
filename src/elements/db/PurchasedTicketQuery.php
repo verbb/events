@@ -168,20 +168,12 @@ class PurchasedTicketQuery extends ElementQuery
         return $this;
     }
 
-    public function ticketType($value): static
+    public function ticketType(mixed $value): static
     {
         if ($value instanceof TicketType) {
             $this->ticketTypeId = [$value->id];
-        } elseif ($value === []) {
-            $this->ticketTypeId = [];
-        } elseif ($value !== null) {
-            $this->ticketTypeId = (new Query())
-                ->select(['id'])
-                ->from(['{{%events_ticket_types}}'])
-                ->where(Db::parseParam('handle', $value))
-                ->column();
         } else {
-            $this->ticketTypeId = null;
+            $this->ticketTypeId = $value;
         }
 
         return $this;

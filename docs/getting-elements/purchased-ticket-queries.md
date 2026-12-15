@@ -732,6 +732,7 @@ Narrows the query results to purchased tickets of a ticket type.
 | Value | Fetches purchased tickets… |
 | --- | --- |
 | a `TicketType` object | of the ticket type. |
+| `1` | of a ticket type with an ID of 1. |
 
 ::: code
 ```twig Twig

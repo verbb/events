@@ -135,6 +135,7 @@
 - Fixed event drafts and previews not listing the tickets of the sessions and ticket types they share with the live event. They’re shown with their price, but can’t be purchased.
 - Fixed event titles containing backslashes, commas or semicolons not being escaped in ICS exports.
 - Fixed the Tickets, Purchased Tickets and Ticket Status panels disappearing while editing a draft of a published event. Drafts now show the live event’s panels, read-only.
+- Fixed an error when the `ticketType` purchased ticket query param was given a ticket type ID.
 
 ### Deprecated
 - Deprecated the `allDay` event, `quantity` ticket and `user` purchased ticket GraphQL fields, which always return `null`.
