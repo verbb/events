@@ -13,6 +13,7 @@ use verbb\events\elements\traits\PurchasedTicketTrait;
 use verbb\events\fieldlayoutelements\SessionStartDateTimeField;
 use verbb\events\frequencies;
 use verbb\events\helpers\TicketDescriptions;
+use verbb\events\helpers\TimeZones;
 use verbb\events\models\EventType;
 use verbb\events\models\FrequencyRepeatEnd;
 use verbb\events\models\OccurrenceRange;
@@ -30,7 +31,6 @@ use craft\db\Table;
 use craft\elements\actions\Restore;
 use craft\elements\db\EagerLoadPlan;
 use craft\elements\User;
-use craft\helpers\App;
 use craft\helpers\Cp;
 use craft\helpers\Component as ComponentHelper;
 use craft\helpers\DateTimeHelper;
@@ -660,7 +660,7 @@ class Session extends Element implements NestedElementInterface
             $formatter = Craft::$app->getFormatter();
             $appTimeZone = Craft::$app->getTimeZone();
             $formatterTimeZone = $formatter->timeZone;
-            $systemTimeZone = $this->_getSystemTimeZone();
+            $systemTimeZone = TimeZones::system();
 
             try {
                 Craft::$app->setTimeZone($systemTimeZone);
@@ -775,6 +775,18 @@ class Session extends Element implements NestedElementInterface
     {
         $parts = [];
         $formatter = Craft::$app->getFormatter();
+
+        // All Day sessions show their dates only, and the last day when there's more than one
+        if ($this->allDay && $this->startDate && $this->endDate) {
+            $startDateDate = $formatter->asDate($this->startDate, Formatter::FORMAT_WIDTH_SHORT);
+            $endDateDate = $formatter->asDate($this->endDate, Formatter::FORMAT_WIDTH_SHORT);
+
+            if ($this->endDate <= $this->startDate || $startDateDate === $endDateDate) {
+                return $startDateDate;
+            }
+
+            return implode(' ', [$startDateDate, '—', $endDateDate]);
+        }
 
         if ($this->startDate && $this->endDate) {
             $startDateDate = $formatter->asDate($this->startDate, Formatter::FORMAT_WIDTH_SHORT);
@@ -1118,7 +1130,7 @@ class Session extends Element implements NestedElementInterface
         // Occurrences repeat the session's time of day in the system time zone, rather than the preferred time zone of
         // whoever saves it, which Craft uses for CP requests. Otherwise they drift by an hour or two whenever one of
         // the two time zones changes for daylight saving. A time zone chosen with the session's own picker wins.
-        $timeZone = new DateTimeZone($this->_timeZone ?? $this->_getSystemTimeZone());
+        $timeZone = new DateTimeZone($this->_timeZone ?? TimeZones::system());
         $frequency = $this->frequency;
 
         // Weekly repeat days were picked against the start date as it was entered, which can fall on another day in
@@ -1157,11 +1169,6 @@ class Session extends Element implements NestedElementInterface
         }
 
         return $dates;
-    }
-
-    private function _getSystemTimeZone(): string
-    {
-        return App::parseEnv(Craft::$app->getConfig()->getGeneral()->timezone ?? Craft::$app->getProjectConfig()->get('system.timeZone')) ?: Craft::$app->getTimeZone();
     }
 
     private function _updateDuplicateGroup(self $source): void

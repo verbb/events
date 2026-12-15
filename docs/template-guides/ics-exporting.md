@@ -17,10 +17,12 @@ For relation fields, such as an Entries field for a venue, the export uses the t
 ## Single Event
 Use `{{ event.getIcsUrl() }}` to generate the URL for a single event, as an ICS file. Use this URL to either download ICS files on-demand, or subscribing to them. See [Event](docs:reference/event).
 
-For multi-session events, this spans the earliest session start through the latest session end. Prefer a session-scoped export when an attendee has booked a specific session.
+For multi-session events, this spans the earliest session start through the latest session end. Prefer a session-scoped export when an attendee has booked a specific session. An event whose sessions are all all-day exports as an all-day entry, from its first session’s date to its last one’s.
 
 ## Single Session
 Use `{{ session.getIcsUrl() }}` to generate the URL for a single session, as an ICS file. `DTSTART`/`DTEND` use that session’s dates. See [Session](docs:reference/session).
+
+For an all-day session they’re dates without times, such as `DTSTART;VALUE=DATE:20270310`. `DTEND` is the day after the session’s last day, as calendars expect.
 
 ```twig
 {% set purchasedTicket = craft.events.purchasedTickets.id(123).one() %}

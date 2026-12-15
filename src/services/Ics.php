@@ -3,13 +3,17 @@ namespace verbb\events\services;
 
 use verbb\events\elements\Event;
 use verbb\events\elements\Session;
+use verbb\events\helpers\TimeZones;
 
 use craft\base\ElementInterface;
+use craft\db\Query;
+use craft\db\Table;
 use craft\elements\Address;
 use craft\elements\db\ElementQueryInterface;
 
 use yii\base\Component;
 
+use DateTime;
 use DateTimeZone;
 use Stringable;
 
@@ -51,7 +55,9 @@ class Ics extends Component
         $calendarExport->setDateTimeFormat('utc');
         $calendarExport->addCalendar($calendar);
 
-        return $calendarExport->getStream();
+        // The library writes all-day dates without the `VALUE=DATE` parameter, which calendars need to read a date
+        // rather than a date and time. Timed entries are UTC (`T...Z`), so only all-day dates are 8 digits.
+        return preg_replace('/^(DTSTART|DTEND):(\d{8})(\r?)$/m', '$1;VALUE=DATE:$2$3', $calendarExport->getStream());
     }
 
     public function getIcsEvent(Event|Session $element): ?CalendarEvent
@@ -100,7 +106,23 @@ class Ics extends Component
             $endDate->setTimeZone($timezone);
         }
 
+        // All Day sessions are exported as dates, in the system time zone their titles use. The end date is exclusive in
+        // ICS, so it's the day after the session's last day. An event is all-day when every session its dates come from
+        // is, and its dates already run from the first session's start to the last one's end.
+        $allDay = $element instanceof Session ? $element->allDay : $this->_isAllDayEvent($element);
+
+        if ($allDay) {
+            $systemTimeZone = new DateTimeZone(TimeZones::system());
+            $dateTimeZone = $startDate->getTimezone();
+            $firstDay = (clone $element->startDate)->setTimezone($systemTimeZone)->format('Y-m-d');
+            $lastDay = max($firstDay, (clone $element->endDate)->setTimezone($systemTimeZone)->format('Y-m-d'));
+
+            $startDate = new DateTime($firstDay, $dateTimeZone);
+            $endDate = (new DateTime($lastDay, $dateTimeZone))->modify('+1 day');
+        }
+
         $icsEvent = (new CalendarEvent())
+            ->setAllDay($allDay)
             ->setStart($startDate)
             ->setEnd($endDate)
             ->setCreated($element->dateCreated)
@@ -135,6 +157,21 @@ class Ics extends Component
 
     // Private Methods
     // =========================================================================
+
+    private function _isAllDayEvent(Event $event): bool
+    {
+        // The sessions `EventQuery` takes the event's dates from: enabled and not trashed
+        $sessions = (new Query())
+            ->from(['sessions' => '{{%events_sessions}}'])
+            ->innerJoin(['elements' => Table::ELEMENTS], '[[elements.id]] = [[sessions.id]]')
+            ->where([
+                'sessions.primaryOwnerId' => $event->id,
+                'elements.enabled' => true,
+                'elements.dateDeleted' => null,
+            ]);
+
+        return (clone $sessions)->exists() && !(clone $sessions)->andWhere(['or', ['sessions.allDay' => false], ['sessions.allDay' => null]])->exists();
+    }
 
     private function _getFieldText(mixed $value): string
     {

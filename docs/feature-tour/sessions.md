@@ -12,6 +12,8 @@ Every session requires a **Start Date** and **End Date**. These dates control wh
 
 If your session doesn’t need specific start and end times, and is simply running all day, you can enable the **All Day** option. When this is checked, the start and end times are removed, and the session is considered an all-day event.
 
+An all-day session’s default title shows its dates without times, and its ICS file adds it to calendars as an all-day event from its start date to its end date. The dates are those in the system time zone, as with session titles.
+
 This is useful for events that span an entire day without specific time slots, such as open festivals or exhibitions.
 
 ## Capacity
