@@ -71,3 +71,8 @@ When managing a recurring session, you may need to make changes that affect one 
 - **Custom range**: Apply changes to a specific range of sessions in the series.
 
 This ensures you can fine-tune your recurring events without impacting sessions you don’t want to change, and without the hassle of editing sessions one-by-one.
+
+## Deleting Sessions
+A session with purchased tickets can’t be deleted on its own, because its purchased tickets would lose their session and ticket. This includes disabled and cancelled purchased tickets, but not ones in the trash. While a session is in the trash, its active purchased tickets can’t be restored from the trash, and its cancelled ones can’t be made active with **Restore tickets**, so restore the session first. The message says how many purchased tickets the session has. When you delete a range of recurring sessions, the ones without purchased tickets are still deleted.
+
+Reverting an event to an earlier revision keeps any session added since that has purchased tickets. Deleting the whole event deletes its sessions too, and restoring the event brings them back.

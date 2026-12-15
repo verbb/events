@@ -145,6 +145,7 @@ class DeleteSessions extends ElementAction implements DeleteActionInterface
         $elementsService = Craft::$app->getElements();
         $user = Craft::$app->getUser()->getIdentity();
         $deletedCount = 0;
+        $error = null;
 
         foreach ($sessions as $session) {
             if (
@@ -156,11 +157,16 @@ class DeleteSessions extends ElementAction implements DeleteActionInterface
 
             if ($elementsService->deleteElement($session, $this->hard)) {
                 $deletedCount++;
+            } else {
+                // Such as a session with purchased tickets
+                $error ??= $session->getFirstError('id');
             }
         }
 
         if ($deletedCount !== count($sessions)) {
-            if ($deletedCount === 0) {
+            if ($error !== null) {
+                $this->setMessage($error);
+            } elseif ($deletedCount === 0) {
                 $this->setMessage(Craft::t('app', 'Couldn’t delete {type}.', [
                     'type' => Session::pluralLowerDisplayName(),
                 ]));

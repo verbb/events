@@ -1,6 +1,8 @@
 <?php
 
+use craft\db\Table;
 use craft\elements\User;
+use craft\helpers\Db;
 use verbb\events\Events;
 use verbb\events\elements\Event;
 use verbb\events\elements\PurchasedTicket;
@@ -101,7 +103,13 @@ try {
     $save($session);
     $added = new Session(['primaryOwner' => $event, 'owner' => $event, 'siteId' => $siteId, 'startDate' => new DateTime('2027-06-03 10:00'), 'endDate' => new DateTime('2027-06-03 12:00')]);
     $save($added);
-    $app->elements->deleteElement(Session::find()->id($sessionIds[2])->siteId($siteId)->status(null)->one());
+    // A session with purchased tickets can't be deleted, and a purchased ticket can't be restored onto a trashed session.
+    // Sites can still hold a sold session in the trash from before that, so make one: trash its purchased ticket, delete
+    // the session, then bring the purchased ticket back as a restore did then.
+    $check($app->elements->deleteElement(PurchasedTicket::find()->id($deletedPurchase->id)->status(null)->one()), 'The sold session’s purchased ticket is trashed.');
+    $check($app->elements->deleteElement(Session::find()->id($sessionIds[2])->siteId($siteId)->status(null)->one()), 'The session is deleted once it has no purchased tickets.');
+    Db::update(Table::ELEMENTS, ['dateDeleted' => null], ['id' => $deletedPurchase->id]);
+    $check(PurchasedTicket::find()->id($deletedPurchase->id)->status(null)->exists(), 'The purchased ticket is back, on a trashed session.');
     $app->elements->deleteElement(TicketType::find()->id($typeIds[1])->siteId($siteId)->status(null)->one());
     $check($liveIds(Session::class, $event->id) === [$sessionIds[0], $sessionIds[1], (int)$added->id] && $liveIds(TicketType::class, $event->id) === [$typeIds[0]], 'Before the revert, the live event has the new session and not the deleted session and ticket type.');
 

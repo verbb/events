@@ -1068,6 +1068,21 @@ class Session extends Element implements NestedElementInterface
 
     public function beforeDelete(): bool
     {
+        // Purchased tickets keep their session and ticket, so a session with any can only go with its event. Craft sets
+        // `deletedWithOwner` when it deletes an event's sessions along with the event.
+        if (!$this->deletedWithOwner && $this->id) {
+            $count = Events::$plugin->getPurchasedTickets()->getPurchasedTicketElementCountForSession($this->id);
+
+            if ($count) {
+                $this->addError('id', Craft::t('events', 'Couldn’t delete “{title}”, as it has {count, plural, =1{# purchased ticket} other{# purchased tickets}}.', [
+                    'title' => (string)$this,
+                    'count' => $count,
+                ]));
+
+                return false;
+            }
+        }
+
         if (!parent::beforeDelete()) {
             return false;
         }

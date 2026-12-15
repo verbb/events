@@ -341,4 +341,5 @@ return [
   'There aren’t enough remaining seats for another purchased ticket.' => 'There aren’t enough remaining seats for another purchased ticket.',
   'There aren’t enough remaining seats to enable this purchased ticket.' => 'There aren’t enough remaining seats to enable this purchased ticket.',
   'Couldn’t delete “{name}”. Event types with purchased tickets can’t be deleted.' => 'Couldn’t delete “{name}”. Event types with purchased tickets can’t be deleted.',
+  'Couldn’t delete “{title}”, as it has {count, plural, =1{# purchased ticket} other{# purchased tickets}}.' => 'Couldn’t delete “{title}”, as it has {count, plural, =1{# purchased ticket} other{# purchased tickets}}.',
 ];

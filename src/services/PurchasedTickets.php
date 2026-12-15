@@ -2,6 +2,7 @@
 namespace verbb\events\services;
 
 use verbb\events\elements\PurchasedTicket;
+use verbb\events\elements\Session;
 use verbb\events\events\PurchasedTicketEvent;
 use verbb\events\helpers\TicketCapacity;
 use verbb\events\helpers\TicketLineItems;
@@ -104,6 +105,19 @@ class PurchasedTickets extends Component
 
         return (int)$this->_activePurchasedTicketElementsQuery()
             ->andWhere(['pt.ticketId' => $ticketId])
+            ->count('*');
+    }
+
+    /**
+     * Returns how many purchased tickets a session has, including disabled and cancelled ones. Purchased tickets in the
+     * trash don't count.
+     */
+    public function getPurchasedTicketElementCountForSession(int $sessionId): int
+    {
+        return (int)(new Query())
+            ->from(['pt' => PurchasedTicketRecord::tableName()])
+            ->innerJoin(['el' => CraftTable::ELEMENTS], '[[el.id]] = [[pt.id]]')
+            ->where(['pt.sessionId' => $sessionId, 'el.dateDeleted' => null])
             ->count('*');
     }
 
@@ -290,6 +304,11 @@ class PurchasedTickets extends Component
     public function canRestorePurchasedTicket(PurchasedTicket $purchasedTicket): bool
     {
         if (!$purchasedTicket->getIsCancelled()) {
+            return false;
+        }
+
+        // A cancelled purchased ticket can't take a seat again while its session is in the trash
+        if ($purchasedTicket->sessionId && !Session::find()->id($purchasedTicket->sessionId)->site('*')->status(null)->exists()) {
             return false;
         }
 

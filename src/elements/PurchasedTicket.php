@@ -707,6 +707,22 @@ class PurchasedTicket extends Element
         parent::afterSave($isNew);
     }
 
+    public function beforeRestore(): bool
+    {
+        // An active purchased ticket can't come back onto a session in the trash (or gone), where it would hold a seat
+        // until garbage collection strips its session. Cancelled ones can, so upgrades can still rescue trashed records,
+        // and `PurchasedTickets::canRestorePurchasedTicket()` keeps them cancelled. Sessions may not be on this site.
+        if (
+            $this->reservationStatus === self::RESERVATION_STATUS_ACTIVE &&
+            $this->sessionId &&
+            !Session::find()->id($this->sessionId)->site('*')->status(null)->exists()
+        ) {
+            return false;
+        }
+
+        return parent::beforeRestore();
+    }
+
 
     // Protected Methods
     // =========================================================================
