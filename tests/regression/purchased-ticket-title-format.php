@@ -60,7 +60,8 @@ $transaction = $app->db->beginTransaction();
 try {
     $field = new PlainText(['name' => 'Purchased title format', 'handle' => 'purchasedTitleFormat']);
     $check($app->fields->saveField($field), 'A Plain Text field can be saved.');
-    $type = new EventType(['name' => 'Purchased title format', 'handle' => 'purchasedTitleFormatType']);
+    // The earlier default ticket format, which leaves the event out, as existing event types have it
+    $type = new EventType(['name' => 'Purchased title format', 'handle' => 'purchasedTitleFormatType', 'ticketTitleFormat' => '{type.title} - {session.title}']);
     $type->setSiteSettings([$siteId => new EventTypeSite(['siteId' => $siteId, 'hasUrls' => false])]);
     $tab = $type->getTicketTypeFieldLayout()->getTabs()[0];
     $tab->setElements([...$tab->getElements(), new CustomField($field)]);

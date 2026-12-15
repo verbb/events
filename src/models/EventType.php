@@ -36,9 +36,13 @@ class EventType extends Model implements FieldLayoutProviderInterface
     public ?int $ticketTypeFieldLayoutId = null;
     public bool $enableVersioning = false;
     public string $sessionTitleFormat = '{dateSummary}';
-    public string $ticketTitleFormat = '{type.title} - {session.title}';
+    // New event types name the event in ticket titles, which become line item descriptions, so a cart with tickets for
+    // two events can tell them apart. Purchased tickets then use the ticket's title, so the event isn't named twice.
+    // Existing event types keep their stored formats, and project config without them falls back to the earlier
+    // defaults in `EventTypes::handleChangedEventType()`.
+    public string $ticketTitleFormat = '{event.title} - {type.title} - {session.title}';
     public string $ticketSkuFormat = '';
-    public string $purchasedTicketTitleFormat = '{event.title} - {ticket.title}';
+    public string $purchasedTicketTitleFormat = '{ticket.title}';
     public ?string $icsTimezone = null;
     public ?string $icsDescriptionFieldHandle = null;
     public ?string $icsLocationFieldHandle = null;
