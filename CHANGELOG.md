@@ -6,6 +6,7 @@
 - Added the `allDay` session query param.
 - Added `verbb\events\elements\PurchasedTicket::getFirstName()`, `getLastName()` and `getEmail()`, so purchased tickets have `firstName`, `lastName` and `email`.
 - Added `verbb\events\elements\PurchasedTicket::$seats`.
+- Added the Stop Sales When Sessions End setting, which stops selling a session’s tickets once it has ended. It’s on for new installs and off for existing sites, so check it after updating, especially for recurring events.
 
 ### Changed
 - Sessions with purchased tickets can no longer be deleted on their own, and the message says how many they have. Deleting the whole event still deletes its sessions.

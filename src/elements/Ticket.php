@@ -16,6 +16,7 @@ use verbb\events\records\Ticket as TicketRecord;
 use Craft;
 use craft\base\Element;
 use craft\db\Query;
+use craft\helpers\App;
 use craft\helpers\ArrayHelper;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Html;
@@ -34,6 +35,7 @@ use craft\commerce\models\TaxCategory;
 
 use yii\base\Exception;
 
+use DateTimeZone;
 use Throwable;
 
 class Ticket extends Purchasable
@@ -513,6 +515,28 @@ class Ticket extends Purchasable
         return Events::$plugin->getPurchasedTickets()->getMemoisedCount('ticketId', $this);
     }
 
+    /**
+     * Returns whether the ticket's session has ended. All-day sessions end at the end of their last day, whatever time
+     * their end date has (they're stored from midnight, and the control panel can also save a time).
+     */
+    private function _hasSessionEnded(): bool
+    {
+        $session = $this->getSession();
+        $endDate = $session?->endDate;
+
+        if (!$endDate) {
+            return false;
+        }
+
+        if ($session->allDay) {
+            // The system time zone, as session titles use, not the control panel user's, so every request agrees
+            $timeZone = App::parseEnv(Craft::$app->getConfig()->getGeneral()->timezone ?? Craft::$app->getProjectConfig()->get('system.timeZone')) ?: Craft::$app->getTimeZone();
+            $endDate = (clone $endDate)->setTimezone(new DateTimeZone($timeZone))->setTime(0, 0)->modify('+1 day');
+        }
+
+        return $endDate->getTimestamp() < DateTimeHelper::currentTimeStamp();
+    }
+
     private function getTicketTypeCapacityLimit(): int
     {
         $ticketCapacity = $this->getType()?->capacity;
@@ -590,6 +614,11 @@ class Ticket extends Purchasable
         }
 
         if ($this->getStatus() !== Element::STATUS_ENABLED) {
+            return false;
+        }
+
+        // Ticket type sale windows are shared by every session, so stop selling each session's tickets once it has ended
+        if (Events::$plugin->getSettings()->stopSalesWhenSessionsEnd && $this->_hasSessionEnded()) {
             return false;
         }
 

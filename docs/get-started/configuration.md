@@ -109,6 +109,15 @@ Whether Commerce refunds should automatically cancel purchased tickets. Defaults
 
 
 ::: reference
+### `stopSalesWhenSessionsEnd`
+
+**Type:** `bool` · **Default:** `true`
+
+Whether tickets stop selling once their session’s end date has passed, for each session separately. All-day sessions sell until the end of their last day, in Craft’s system time zone, whatever end time they have. Defaults to `true`. Updating Events turns it off on a site that already has Events installed, so tickets there keep selling as before until you turn it on. When it’s `false`, tickets stay on sale after their session ends, until the ticket type’s **Available To** date or the event’s expiry date.
+:::
+
+
+::: reference
 ### `allowRestoreWhenOrderCancelled`
 
 **Type:** `bool` · **Default:** `false`

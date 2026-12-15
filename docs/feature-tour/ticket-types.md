@@ -25,3 +25,5 @@ The **Available From** and **Available To** settings let you define when tickets
 - **Available To**: The date and time after which this ticket type can no longer be purchased.
 
 This is particularly useful for things like early bird tickets, limited-time offers, or tickets that go on sale at a specific time (e.g., concert presales).
+
+These dates apply to every session of the event. While **Stop Sales When Sessions End** is on under Settings → Events → Tickets, each session’s tickets also stop selling once that session has ended, such as past occurrences of a recurring class. See [stopSalesWhenSessionsEnd](docs:get-started/configuration#stopsaleswhensessionsend).

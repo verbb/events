@@ -23,6 +23,7 @@ class Settings extends Model
     public int $purchasedTicketTrashRetentionDays = 30;
     public bool $cancelPurchasedTicketsOnRefund = true;
     public bool $allowRestoreWhenOrderCancelled = false;
+    public bool $stopSalesWhenSessionsEnd = true;
 
     public bool $pdfAllowRemoteImages = false;
     public string $pdfPaperSize = 'letter';
@@ -42,7 +43,7 @@ class Settings extends Model
         $rules[] = ['defaultEventIndexStatus', 'in', 'range' => array_merge([''], array_keys(Event::statuses()))];
         $rules[] = [['releaseCapacityOrderStatusHandles'], 'safe'];
         $rules[] = [['purchasedTicketTrashRetentionDays'], 'integer', 'min' => 0];
-        $rules[] = [['cancelPurchasedTicketsOnRefund', 'allowRestoreWhenOrderCancelled'], 'boolean'];
+        $rules[] = [['cancelPurchasedTicketsOnRefund', 'allowRestoreWhenOrderCancelled', 'stopSalesWhenSessionsEnd'], 'boolean'];
 
         return $rules;
     }

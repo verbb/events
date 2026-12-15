@@ -38,6 +38,15 @@
     warning: macros.configWarning('ticketPdfFilenameFormat', 'events'),
 }) }}
 
+{{ forms.lightswitchField({
+    label: 'Stop Sales When Sessions End' | t('events'),
+    instructions: 'Whether tickets stop selling once their session’s end date has passed. All-day sessions sell until the end of their last day.' | t('events'),
+    id: 'stopSalesWhenSessionsEnd',
+    name: 'stopSalesWhenSessionsEnd',
+    on: settings.stopSalesWhenSessionsEnd,
+    warning: macros.configWarning('stopSalesWhenSessionsEnd', 'events'),
+}) }}
+
 <hr>
 
 {{ forms.textField({

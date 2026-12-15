@@ -78,6 +78,10 @@ YiiEvent::on(Ticket::class, Element::EVENT_INIT, static function() use (&$ticket
     $ticketInits++;
 });
 
+// Past sessions stay on sale with Stop Sales When Sessions End off. `ticket-session-ended.php` covers it on.
+$settings = Events::$plugin->getSettings();
+$stopSalesWhenSessionsEnd = $settings->stopSalesWhenSessionsEnd;
+$settings->stopSalesWhenSessionsEnd = false;
 $transaction = $app->db->beginTransaction();
 
 try {
@@ -152,6 +156,8 @@ try {
         $check($ticketInits === 18, "Checking all $label must create each of the event's 18 tickets once; created $ticketInits.");
     }
 } finally {
+    $settings->stopSalesWhenSessionsEnd = $stopSalesWhenSessionsEnd;
+
     if ($transaction->isActive) {
         $transaction->rollBack();
     }
