@@ -18,10 +18,12 @@ use craft\commerce\models\LineItem;
 use craft\commerce\records\Transaction as TransactionRecord;
 use craft\db\Query;
 use craft\db\Table as CraftTable;
+use craft\events\ModelEvent;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
 
 use yii\base\Component;
+use yii\base\Event;
 use yii\db\Expression;
 
 use DateTime;
@@ -46,6 +48,7 @@ class PurchasedTickets extends Component
     // =========================================================================
 
     private array $_counts = [];
+    private array $_deletingOrderPurchasedTicketIds = [];
 
 
     // Public Methods
@@ -312,6 +315,12 @@ class PurchasedTickets extends Component
             return false;
         }
 
+        // A deleted order's purchased tickets come back only once the order does. A permanently deleted order leaves no
+        // `orderId`, so there's nothing to wait for.
+        if ($purchasedTicket->orderId && !Order::find()->id($purchasedTicket->orderId)->status(null)->exists()) {
+            return false;
+        }
+
         if (Events::$plugin->getSettings()->allowRestoreWhenOrderCancelled) {
             return TicketCapacity::canRestore($purchasedTicket);
         }
@@ -435,6 +444,52 @@ class PurchasedTickets extends Component
         $this->cancelForOrder($event->order, Craft::t('events', 'Order status changed to {status}.', [
             'status' => $orderStatus->name,
         ]));
+    }
+
+    /**
+     * Notes the active purchased tickets of a completed order that's about to be deleted. A permanent delete clears
+     * their `orderId`, so they can't be found by order afterwards.
+     */
+    public function onBeforeDeleteOrder(ModelEvent $event): void
+    {
+        /** @var Order $order */
+        $order = $event->sender;
+
+        if (!$order->isCompleted || !$order->id) {
+            return;
+        }
+
+        $this->_deletingOrderPurchasedTicketIds[$order->id] = PurchasedTicket::find()
+            ->orderId($order->id)
+            ->reservationStatus(PurchasedTicket::RESERVATION_STATUS_ACTIVE)
+            ->status(null)
+            ->ids();
+    }
+
+    /**
+     * Cancels the purchased tickets of a deleted order, so they release their seats. They stay cancelled if the order is
+     * restored, and staff can restore them as any other cancelled purchased ticket.
+     */
+    public function onAfterDeleteOrder(Event $event): void
+    {
+        /** @var Order $order */
+        $order = $event->sender;
+        $ids = $this->_deletingOrderPurchasedTicketIds[$order->id] ?? [];
+        unset($this->_deletingOrderPurchasedTicketIds[$order->id]);
+
+        if (!$ids) {
+            return;
+        }
+
+        $purchasedTickets = PurchasedTicket::find()
+            ->id($ids)
+            ->reservationStatus(PurchasedTicket::RESERVATION_STATUS_ACTIVE)
+            ->status(null)
+            ->all();
+
+        foreach ($purchasedTickets as $purchasedTicket) {
+            $this->cancelPurchasedTicket($purchasedTicket, Craft::t('events', 'Order deleted.'));
+        }
     }
 
     public function onAfterRefundTransaction(RefundTransactionEvent $event): void

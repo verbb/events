@@ -68,6 +68,7 @@ use craft\web\UrlManager;
 use craft\web\twig\variables\CraftVariable;
 
 use craft\commerce\controllers\OrdersController;
+use craft\commerce\elements\Order;
 use craft\commerce\events\ModifyPurchasablesTableQueryEvent;
 use craft\commerce\events\OrderStatusEvent;
 use craft\commerce\events\ProcessPaymentEvent;
@@ -459,6 +460,10 @@ class Events extends Plugin
 
         // Cancel purchased tickets when an order is refunded.
         Event::on(Payments::class, Payments::EVENT_AFTER_REFUND_TRANSACTION, [$this->getPurchasedTickets(), 'onAfterRefundTransaction']);
+
+        // Cancel purchased tickets when a completed order is deleted.
+        Event::on(Order::class, Order::EVENT_BEFORE_DELETE, [$this->getPurchasedTickets(), 'onBeforeDeleteOrder']);
+        Event::on(Order::class, Order::EVENT_AFTER_DELETE, [$this->getPurchasedTickets(), 'onAfterDeleteOrder']);
 
         // Ensure Commerce is installed
         Event::on(Plugins::class, Plugins::EVENT_BEFORE_INSTALL_PLUGIN, function(PluginEvent $event) {
