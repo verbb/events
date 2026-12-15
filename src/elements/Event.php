@@ -904,7 +904,11 @@ class Event extends Element
                 return TicketCollection::make();
             }
 
-            $this->_tickets = self::createTicketQuery($this)->status(null)->collect();
+            if ($this->getIsDraft()) {
+                $this->_tickets = $this->_getDraftTickets();
+            } else {
+                $this->_tickets = self::createTicketQuery($this)->status(null)->collect();
+            }
         }
 
         return $this->_tickets->filter(fn(Ticket $ticket) => $includeDisabled || ($ticket->getStatus() === self::STATUS_ENABLED));
@@ -1937,6 +1941,26 @@ class Event extends Element
             ->revisions($event->getIsRevision() ? null : false)
             ->trashed($event->getIsRevision() ? null : false)
             ->orderBy(['sortOrder' => SORT_ASC]);
+    }
+
+    /**
+     * Tickets are only generated for the canonical event, so a draft (including the ones previews use) lists the
+     * canonical tickets whose session and ticket type it still shares. Sessions and ticket types the draft has added
+     * or edited have no tickets until it's applied, so they're left out rather than shown with the live details. The
+     * tickets are bound to the draft, so they show their prices but can't be bought from it.
+     */
+    private function _getDraftTickets(): TicketCollection
+    {
+        $sessionIds = $this->getSessions(true)->map(fn(Session $session) => $session->id)->all();
+        $ticketTypeIds = $this->getTicketTypes(true)->map(fn(TicketType $ticketType) => $ticketType->id)->all();
+
+        return self::createTicketQuery($this)
+            ->eventId($this->getCanonicalId())
+            ->status(null)
+            ->collect()
+            ->filter(fn(Ticket $ticket) => in_array($ticket->sessionId, $sessionIds) && in_array($ticket->typeId, $ticketTypeIds))
+            ->each(fn(Ticket $ticket) => $ticket->setEvent($this))
+            ->values();
     }
 
     private static function createTicketQuery(Event $event): TicketQuery
