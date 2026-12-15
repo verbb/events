@@ -172,6 +172,8 @@ class PurchasedTicketQuery extends ElementQuery
     {
         if ($value instanceof TicketType) {
             $this->ticketTypeId = [$value->id];
+        } elseif ($value === []) {
+            $this->ticketTypeId = [];
         } elseif ($value !== null) {
             $this->ticketTypeId = (new Query())
                 ->select(['id'])
@@ -267,9 +269,12 @@ class PurchasedTicketQuery extends ElementQuery
     {
         $this->_normalizeTicketTypeId();
 
-        // See if 'ticketType' were set to invalid handles
-        if ($this->ticketTypeId === []) {
-            return false;
+        // An empty list of IDs (for example from a query that matched nothing) matches nothing, as session and ticket type
+        // owner params do. That includes a `ticketTypeId` value that resolved to no ticket types.
+        foreach (['eventId', 'sessionId', 'ticketId', 'ticketTypeId', 'orderId', 'lineItemId', 'customerId'] as $param) {
+            if ($this->$param === []) {
+                return false;
+            }
         }
 
         $this->joinElementTable('events_purchased_tickets');
@@ -392,10 +397,14 @@ class PurchasedTicketQuery extends ElementQuery
     // =========================================================================
 
     /**
-     * Normalizes the ticketTypeId param to an array of IDs or null
+     * Normalizes the ticketTypeId param to an array of IDs or null. An empty array stays empty, so it matches nothing.
      */
     private function _normalizeTicketTypeId(): void
     {
+        if ($this->ticketTypeId === []) {
+            return;
+        }
+
         if (empty($this->ticketTypeId)) {
             $this->ticketTypeId = null;
         } elseif (is_numeric($this->ticketTypeId)) {

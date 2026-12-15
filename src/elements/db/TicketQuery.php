@@ -182,6 +182,12 @@ class TicketQuery extends PurchasableQuery
 
     protected function beforePrepare(): bool
     {
+        // An empty list of IDs (for example from a query that matched nothing) matches nothing, as session and ticket type
+        // owner params do.
+        if ($this->eventId === [] || $this->sessionId === [] || $this->typeId === []) {
+            return false;
+        }
+
         $this->joinElementTable('events_tickets');
 
         $this->query->select([
