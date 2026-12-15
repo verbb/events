@@ -193,6 +193,7 @@ return [
   'Sessions' => 'Sessions',
   'Sessions and ticket types aren’t imported. Add them to each event after importing.' => 'Sessions and ticket types aren’t imported. Add them to each event after importing.',
   'sessions' => 'sessions',
+  'Session Order' => 'Session Order',
   'Session Title Format' => 'Session Title Format',
   'Set a default time for this field for brand-new sessions.' => 'Set a default time for this field for brand-new sessions.',
   'Set the field to be used for event description when exporting ICS file.' => 'Set the field to be used for event description when exporting ICS file.',

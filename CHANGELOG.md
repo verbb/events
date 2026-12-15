@@ -116,6 +116,7 @@
 - Fixed tickets keeping an outdated price in Commerce from before their ticket type’s price changed. Updating corrects the stored prices and recalculates catalog pricing for those tickets once the queue has run, so their promotional and sale prices change to match the current price.
 - Fixed event type tax and shipping categories not matching between environments when deployed with project config. Project config now stores each category’s handle beside its ID and applies by handle, falling back to the ID. Commit `config/project` after updating.
 - Fixed ticket and purchased ticket queries returning every ticket when given an empty list, such as `eventId([])`. They now return nothing, like session and ticket type queries.
+- Fixed ticket queries ignoring `orderBy`, `fixedOrder` and `inReverse`. Tickets still follow their session, then their ticket type, when no order is given, and the control panel sorts them with a new Session Order option.
 
 ### Deprecated
 - Deprecated the `allDay` event, `quantity` ticket and `user` purchased ticket GraphQL fields, which always return `null`.

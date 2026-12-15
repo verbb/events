@@ -114,6 +114,7 @@ class Ticket extends Purchasable
             [
                 'key' => '*',
                 'label' => Craft::t('events', 'All tickets'),
+                'defaultSort' => ['sessionOrder', 'asc'],
             ],
         ];
     }
@@ -127,6 +128,19 @@ class Ticket extends Purchasable
     protected static function defineSortOptions(): array
     {
         return [
+            // The default sort for ticket indexes, selection modals and the event page's Tickets panel, as ticket queries
+            // default to this order. The owner joins it needs are added in `TicketQuery::beforePrepare()`.
+            [
+                'label' => Craft::t('events', 'Session Order'),
+                'attribute' => 'sessionOrder',
+                // Craft applies the chosen direction to the first column only, so give the rest the same one
+                'orderBy' => fn(int $dir) => [
+                    'sessionOwners.sortOrder',
+                    'typeOwners.sortOrder ' . ($dir === SORT_DESC ? 'desc' : 'asc'),
+                    'elements.id ' . ($dir === SORT_DESC ? 'desc' : 'asc'),
+                ],
+                'defaultDir' => 'asc',
+            ],
             'title' => Craft::t('events', 'Title'),
             'sku' => Craft::t('events', 'SKU'),
             // 'price' => Craft::t('events', 'Price'),

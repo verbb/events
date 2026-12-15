@@ -54,6 +54,7 @@ class TicketsField extends BaseNativeField
         return $element->getTicketManager()->getIndexHtml($element, [
             'allowedViewModes' => [ElementIndexViewMode::Table],
             'inlineEditable' => false,
+            'defaultSort' => ['sessionOrder', 'asc'],
         ]);
     }
 }

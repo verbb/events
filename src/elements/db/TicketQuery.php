@@ -37,6 +37,15 @@ class TicketQuery extends PurchasableQuery
     public mixed $sessionId = null;
     public mixed $typeId = null;
 
+    // Tickets follow their session, then their ticket type, as ordered on the event, with the ticket ID breaking ties.
+    // As a default order, an explicit `orderBy`, `fixedOrder` or `inReverse` wins, and Craft orders the subquery that
+    // applies `limit` and `offset` the same way. The owner joins are added in `beforePrepare()`.
+    protected array $defaultOrderBy = [
+        'sessionOwners.sortOrder' => SORT_ASC,
+        'typeOwners.sortOrder' => SORT_ASC,
+        'elements.id' => SORT_ASC,
+    ];
+
     private ?array $_arrayRows = null;
     private ?array $_arrayParents = null;
     private ?int $_storeSiteId = null;
@@ -209,20 +218,9 @@ class TicketQuery extends PurchasableQuery
             $this->subQuery->andWhere(Db::parseParam('events_tickets.typeId', $this->typeId));
         }
 
-        // Apply the custom ordering for sessions + ticket types
+        // Join the sessions and ticket types for the default order
         $this->_applySessionAndTypeJoins($this->query);
         $this->_applySessionAndTypeJoins($this->subQuery);
-
-        // Order by the sortOrder values from the joined owners, with the ticket ID breaking ties. The subquery needs the
-        // same order, because it applies `limit` and `offset`: Craft doesn't order it once the main query has an order.
-        $orderBy = [
-            'sessionOwners.sortOrder' => SORT_ASC,
-            'typeOwners.sortOrder' => SORT_ASC,
-            'elements.id' => SORT_ASC,
-        ];
-
-        $this->query->orderBy($orderBy);
-        $this->subQuery->orderBy($orderBy);
 
         $this->_applyHasEventParam();
 
