@@ -19,6 +19,14 @@ Orders placed before the upgrade keep the Events 2 SKU on their line items, incl
 
 If a stock, accounting or fulfilment system, a template or a custom module looks tickets up by SKU, set a **Ticket SKU Format** on each event type that includes something different for each session, so every ticket gets its own SKU, then re-save the existing tickets with the [`resave/events-tickets`](docs:developers/console-commands#resave-events-tickets) console command to apply it. Update anything that stored the Events 2 SKUs to match. See [Title and SKU](docs:feature-tour/tickets#title-and-sku) for how ticket SKUs are generated.
 
+### Ticket Type Capacity on Sites Upgraded with Events 3.4.0 or Earlier
+
+If your site upgraded from Events 2 with Events 3.4.0 or earlier, check the ticket type capacities on events that were live at the time and had tickets sold in Events 2. That upgrade set each ticket type's capacity to the quantity its ticket had left in Events 2, then counted the tickets already sold against it as well, so those sales were taken off twice. For example, a ticket with a quantity of 10 and 3 sold had 7 left in Events 2, but its ticket type got a capacity of 7 with 3 purchased, leaving only 4 on sale.
+
+Upgrades from later releases set the capacity correctly. Updating doesn't change the capacity of events that were live when you upgraded, because Events can't tell whether you've already corrected one by hand. Ticket types with a blank capacity, tickets with no sales in Events 2, and events that weren't live on the primary site at the upgrade (such as expired, disabled or pending events) aren't affected.
+
+For each affected event, compare each ticket type's **Capacity** with the total number of tickets you meant to sell for it. If you haven't already corrected it, it's short by the tickets sold for that ticket type in Events 2, which you can count from its purchased tickets created before the upgrade. Raise the capacity by that number, then check the **Available** column in the event's **Tickets** panel.
+
 ## Architecture
 The biggest change to Events 3 is the major change in content architecture for the plugin and managing events. It's best to familiarise yourself with the change in behaviour, particularly if you customise or extend the Events plugin.
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+> {warning} If your site upgraded from Events 2 with Events 3.4.0 or earlier, ticket types on events that were live at that upgrade and had tickets sold in Events 2 may have too few seats left. This release fixes the upgrade, but doesn’t change those capacities, as some may already have been corrected by hand. Check them as described in [Upgrading from v2](https://verbb.io/craft-plugins/events/docs/v3/get-started/upgrading-from-v2).
+
 ### Added
 - Added the `allDay` session query param.
 - Added `verbb\events\elements\PurchasedTicket::getFirstName()`, `getLastName()` and `getEmail()`, so purchased tickets have `firstName`, `lastName` and `email`.
