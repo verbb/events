@@ -12,7 +12,7 @@
 - Added support for `{order.reference}` in the Purchased Ticket Title Format. Other order and line item details still can’t be used.
 
 ### Changed
-- Sessions with purchased tickets can no longer be deleted on their own, and the message says how many they have. Deleting the whole event still deletes its sessions.
+- Sessions with purchased tickets can no longer be deleted on their own, and the message says how many they have. Deleting one from its edit page or a slideout says so before anything is deleted. Deleting the whole event still deletes its sessions.
 - Purchased tickets can no longer be restored or made active while their session is in the trash.
 - Deleting a completed order now cancels its purchased tickets, which releases their seats. They can’t be restored while the order is in the trash.
 - Moving a purchased ticket to another ticket in the control panel now needs a free seat on that ticket, as restoring one does.

@@ -8,6 +8,7 @@ use verbb\events\base\Frequency;
 use verbb\events\base\FrequencyInterface;
 use verbb\events\elements\actions\DeleteSessions;
 use verbb\events\elements\db\SessionQuery;
+use verbb\events\elements\deletionblockers\PurchasedTicketsBlocker;
 use verbb\events\elements\traits\IntegerInputTrait;
 use verbb\events\elements\traits\PurchasedTicketTrait;
 use verbb\events\fieldlayoutelements\SessionStartDateTimeField;
@@ -30,6 +31,7 @@ use craft\db\Query;
 use craft\db\Table;
 use craft\elements\actions\Restore;
 use craft\elements\db\EagerLoadPlan;
+use craft\elements\ElementCollection;
 use craft\elements\User;
 use craft\helpers\Cp;
 use craft\helpers\Component as ComponentHelper;
@@ -120,6 +122,14 @@ class Session extends Element implements NestedElementInterface
     public static function gqlScopesByContext(mixed $context): array
     {
         return ['eventsEventTypes.' . $context->uid];
+    }
+
+    public static function deletionBlockers(ElementCollection $elements, bool $hardDelete): array
+    {
+        return [
+            new PurchasedTicketsBlocker($elements, $hardDelete),
+            ...parent::deletionBlockers($elements, $hardDelete),
+        ];
     }
 
     public static function eagerLoadingMap(array $sourceElements, string $handle): array|null|false

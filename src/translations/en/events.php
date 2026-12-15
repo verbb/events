@@ -342,6 +342,7 @@ return [
   'There aren’t enough remaining seats to enable this purchased ticket.' => 'There aren’t enough remaining seats to enable this purchased ticket.',
   'Couldn’t delete “{name}”. Event types with purchased tickets can’t be deleted.' => 'Couldn’t delete “{name}”. Event types with purchased tickets can’t be deleted.',
   'Couldn’t delete “{title}”, as it has {count, plural, =1{# purchased ticket} other{# purchased tickets}}.' => 'Couldn’t delete “{title}”, as it has {count, plural, =1{# purchased ticket} other{# purchased tickets}}.',
+  '{count, plural, =1{# purchased ticket is} other{# purchased tickets are}} for {sessions, plural, =1{this session} other{these sessions}}. A session with purchased tickets can only be deleted with its event.' => '{count, plural, =1{# purchased ticket is} other{# purchased tickets are}} for {sessions, plural, =1{this session} other{these sessions}}. A session with purchased tickets can only be deleted with its event.',
   'Order deleted.' => 'Order deleted.',
   'There aren’t enough remaining seats on the selected ticket.' => 'There aren’t enough remaining seats on the selected ticket.',
   'Changing this order’s ticket line items won’t add or cancel purchased tickets, or check capacity. Manage its attendees in {purchasedTickets}.' => 'Changing this order’s ticket line items won’t add or cancel purchased tickets, or check capacity. Manage its attendees in {purchasedTickets}.',

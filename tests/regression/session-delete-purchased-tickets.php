@@ -2,6 +2,7 @@
 
 use craft\db\Query;
 use craft\db\Table;
+use craft\elements\ElementCollection;
 use craft\elements\User;
 use craft\helpers\Db;
 use verbb\events\Events;
@@ -111,6 +112,17 @@ try {
     $check(!$result && str_contains($message, '3 purchased tickets'), "The Delete action is refused with a count: $message");
     [$result, $message] = $action($sold->id, true);
     $check(!$result && str_contains($message, '3 purchased tickets'), "The Delete permanently action is refused with a count: $message");
+
+    // The edit page and slideouts delete through Craft's deletion manager, which only shows Craft's own failure message.
+    // A blocker says how many before anything is deleted.
+    $blockers = static fn(array $sessions, bool $hard = false): array => array_values(array_filter(Session::deletionBlockers(new ElementCollection($sessions), $hard), static fn($blocker) => $blocker->isActive()));
+    foreach ([false, true] as $hard) {
+        $found = $blockers([$session($sold->id)], $hard);
+        $check(count($found) === 1 && str_contains($found[0]->getSummary(), '3 purchased tickets') && !$found[0]->getActions(), 'Deleting the session from its edit page is blocked with a count: ' . json_encode(array_map(static fn($blocker) => $blocker->getSummary(), $found)));
+    }
+    $found = $blockers([$session($sold->id), $session($unsold->id)]);
+    $check(count($found) === 1 && str_contains($found[0]->getSummary(), '3 purchased tickets'), 'Deleting both sessions is blocked by the one with purchased tickets.');
+    $check(!$blockers([$session($unsold->id)]), 'Nothing blocks deleting a session without purchased tickets.');
 
     $check($session($sold->id) !== null && [$load($active->id)->sessionId, $load($active->id)->ticketId] === $ids, 'The session and the purchased ticket’s session and ticket are kept.');
     $check(Ticket::find()->id($active->ticketId)->status(null)->one()?->getSession()?->id === $sold->id, 'The ticket still has its session.');
