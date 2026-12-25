@@ -2,6 +2,7 @@
 
 use craft\controllers\ElementIndexesController;
 use craft\controllers\ElementSearchController;
+use craft\controllers\McpController;
 use craft\elements\User;
 use verbb\events\elements\Event;
 use verbb\events\elements\Session;
@@ -112,6 +113,21 @@ foreach ([Ticket::class => 'tickets', TicketType::class => 'ticketTypes', Sessio
     foreach (['1=1' => $trustedTotal, '1=0' => 0] as $where => $expected) {
         $rendered = $app->view->renderString('{{ craft.events.' . $method . '({status: null, siteId: siteId, hasEvent: {status: null, siteId: siteId, where: sql}}).count() }}', ['siteId' => $siteId, 'sql' => $where]);
         $check((int)$rendered === $expected, "$type must preserve trusted Twig SQL criteria.");
+    }
+
+    // MCP clients choose their own criteria, so nested query parts are ignored for the length of an MCP request
+    if (class_exists(McpController::class)) {
+        $app->controller = new McpController('mcp', $app);
+        $mcpCount = static fn(array $nested): int => (int)$type::find()->status(null)->siteId($siteId)->hasEvent($baseline + $nested)->count();
+
+        $check($mcpCount([]) === $trustedTotal && $mcpCount(['id' => 0]) === 0, "$type must keep ordinary event filters in MCP requests.");
+
+        foreach ($payloads as $label => $payload) {
+            $check($mcpCount($payload) === $trustedTotal, "$type accepted nested $label in an MCP request.");
+        }
+
+        $check((int)$type::find()->status(null)->siteId($siteId)->hasEvent(Event::find()->status(null)->siteId($siteId)->where('1=0'))->count() === 0, "$type must preserve trusted EventQuery objects in MCP requests.");
+        $app->controller = null;
     }
 
     foreach ([ElementIndexesController::class, ElementSearchController::class] as $controllerClass) {

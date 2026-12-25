@@ -2,6 +2,7 @@
 namespace verbb\events\elements\db;
 
 use verbb\events\elements\SessionCollection;
+use verbb\events\helpers\EventQuery as EventQueryHelper;
 
 use Craft;
 use craft\base\ElementInterface;
@@ -470,7 +471,7 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
             $eventQuery = $this->hasEvent;
         } elseif (is_array($this->hasEvent)) {
             $eventQuery = Event::find();
-            $eventQuery = Craft::configure($eventQuery, $this->hasEvent);
+            $eventQuery = Craft::configure($eventQuery, EventQueryHelper::getEventCriteria($this->hasEvent));
         } else {
             return;
         }

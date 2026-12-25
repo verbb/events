@@ -4,9 +4,11 @@ namespace verbb\events\helpers;
 use verbb\events\elements\Session;
 use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
+use verbb\events\integrations\mcp\McpSupport;
 
 use craft\controllers\ElementIndexesController;
 use craft\controllers\ElementSearchController;
+use craft\helpers\Component;
 use craft\helpers\ElementHelper;
 
 use yii\base\ActionEvent;
@@ -44,5 +46,14 @@ class EventQuery
         }
 
         $request->setBodyParams($params);
+    }
+
+    /**
+     * Returns criteria for the event query of a `hasEvent` param. An MCP client chooses its own, so those are cleaned
+     * like submitted criteria. Anything else comes from trusted PHP and Twig, which can use raw query parts.
+     */
+    public static function getEventCriteria(array $criteria): array
+    {
+        return McpSupport::isMcpRequest() ? Component::cleanseConfig(ElementHelper::cleanseQueryCriteria($criteria)) : $criteria;
     }
 }

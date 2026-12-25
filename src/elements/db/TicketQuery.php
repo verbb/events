@@ -5,6 +5,7 @@ use verbb\events\elements\Event;
 use verbb\events\elements\Session;
 use verbb\events\elements\TicketType;
 use verbb\events\elements\TicketCollection;
+use verbb\events\helpers\EventQuery as EventQueryHelper;
 use verbb\events\helpers\ParentElements;
 use verbb\events\helpers\TimeZones;
 
@@ -384,7 +385,7 @@ class TicketQuery extends PurchasableQuery
             $eventQuery = $this->hasEvent;
         } elseif (is_array($this->hasEvent)) {
             $eventQuery = Event::find();
-            $eventQuery = Craft::configure($eventQuery, $this->hasEvent);
+            $eventQuery = Craft::configure($eventQuery, EventQueryHelper::getEventCriteria($this->hasEvent));
         } else {
             return;
         }
