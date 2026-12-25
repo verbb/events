@@ -6,12 +6,14 @@ use verbb\events\elements\Session;
 use verbb\events\elements\TicketType;
 use verbb\events\elements\TicketCollection;
 use verbb\events\helpers\ParentElements;
+use verbb\events\helpers\TimeZones;
 
 use Craft;
 use craft\base\ElementInterface;
 use craft\db\Query;
 use craft\db\Table;
 use craft\errors\SiteNotFoundException;
+use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
 
 use yii\db\Connection;
@@ -19,6 +21,8 @@ use yii\db\Expression;
 
 use craft\commerce\Plugin as Commerce;
 use craft\commerce\elements\db\PurchasableQuery;
+
+use DateTimeZone;
 
 class TicketQuery extends PurchasableQuery
 {
@@ -35,6 +39,7 @@ class TicketQuery extends PurchasableQuery
     public mixed $ownerId = null;
     public mixed $eventId = null;
     public mixed $sessionId = null;
+    public ?bool $sessionEnded = null;
     public mixed $typeId = null;
 
     // Tickets follow their session, then their ticket type, as ordered on the event, with the ticket ID breaking ties.
@@ -86,6 +91,13 @@ class TicketQuery extends PurchasableQuery
     public function sessionId(mixed $value): static
     {
         $this->sessionId = $value;
+
+        return $this;
+    }
+
+    public function sessionEnded(?bool $value = true): static
+    {
+        $this->sessionEnded = $value;
 
         return $this;
     }
@@ -222,6 +234,7 @@ class TicketQuery extends PurchasableQuery
         $this->_applySessionAndTypeJoins($this->query);
         $this->_applySessionAndTypeJoins($this->subQuery);
 
+        $this->_applySessionEndedParam();
         $this->_applyHasEventParam();
 
         return parent::beforePrepare();
@@ -326,6 +339,39 @@ class TicketQuery extends PurchasableQuery
                 $query->join[$i][2] = ['sitestores.siteId' => $this->_storeSiteId];
             }
         }
+    }
+
+    private function _applySessionEndedParam(): void
+    {
+        if ($this->sessionEnded === null) {
+            return;
+        }
+
+        // Match when `Ticket::getIsAvailable()` treats a session as ended. All-day sessions last until the end of their
+        // last day in the system time zone, whatever time their end date has.
+        $now = DateTimeHelper::now();
+        $today = DateTimeHelper::now(new DateTimeZone(TimeZones::system()))->setTime(0, 0);
+
+        // Sessions without an end date haven't ended. They need their own check, as comparing with null matches nothing.
+        $this->subQuery->andWhere($this->sessionEnded ? [
+            'and',
+            ['<', 'sessions.endDate', Db::prepareDateForDb($now)],
+            [
+                'or',
+                ['sessions.allDay' => null],
+                ['sessions.allDay' => false],
+                ['<', 'sessions.endDate', Db::prepareDateForDb($today)],
+            ],
+        ] : [
+            'or',
+            ['sessions.endDate' => null],
+            ['>=', 'sessions.endDate', Db::prepareDateForDb($now)],
+            [
+                'and',
+                ['sessions.allDay' => true],
+                ['>=', 'sessions.endDate', Db::prepareDateForDb($today)],
+            ],
+        ]);
     }
 
     private function _applyHasEventParam(): void

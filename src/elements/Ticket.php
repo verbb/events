@@ -118,6 +118,14 @@ class Ticket extends Purchasable
                 'label' => Craft::t('events', 'All tickets'),
                 'defaultSort' => ['sessionOrder', 'asc'],
             ],
+            [
+                'key' => 'current',
+                'label' => Craft::t('events', 'Current and upcoming'),
+                'criteria' => [
+                    'sessionEnded' => false,
+                ],
+                'defaultSort' => ['sessionOrder', 'asc'],
+            ],
         ];
     }
 

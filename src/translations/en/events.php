@@ -58,6 +58,7 @@ return [
   'Create events' => 'Create events',
   'Create sessions' => 'Create sessions',
   'Create ticket types' => 'Create ticket types',
+  'Current and upcoming' => 'Current and upcoming',
   'Customer' => 'Customer',
   'Customer First Name' => 'Customer First Name',
   'Customer Full Name' => 'Customer Full Name',

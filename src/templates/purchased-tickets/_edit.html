@@ -115,6 +115,7 @@
         </div>
     {% endif %}
     
+    {# Open on tickets for current and upcoming sessions. Past tickets can still be picked from “All tickets”. #}
     {{ forms.elementSelectField({
         label: 'Ticket' | t('events'),
         id: 'ticketId',
@@ -123,6 +124,9 @@
         limit: 1,
         elements: (purchasedTicket.getTicket() is defined and purchasedTicket.getTicket() ? [purchasedTicket.getTicket()]),
         errors: purchasedTicket.getErrors('ticketId'),
+        modalSettings: {
+            defaultSource: 'current',
+        },
     }) }}
     
     {{ forms.elementSelectField({

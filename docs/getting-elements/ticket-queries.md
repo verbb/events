@@ -467,6 +467,28 @@ $tickets = \verbb\events\elements\Ticket::find()
 :::
 
 ::: reference
+### `sessionEnded`
+
+Narrows the query results based on whether the tickets’ sessions have ended. Pass `false` for tickets whose session is upcoming, in progress or has no end date. All-day sessions end at the end of their last day.
+
+::: code
+```twig Twig
+{# Fetch tickets for current and upcoming sessions #}
+{% set tickets = craft.events.tickets()
+    .sessionEnded(false)
+    .all() %}
+```
+
+```php PHP
+// Fetch tickets for current and upcoming sessions
+$tickets = \verbb\events\elements\Ticket::find()
+    ->sessionEnded(false)
+    ->all();
+```
+:::
+:::
+
+::: reference
 ### `sessionId`
 
 Narrows the query results based on the tickets’ sessions, per the sessions’ IDs.
