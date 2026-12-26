@@ -13,6 +13,8 @@ use craft\gql\base\SingleGeneratorInterface;
 use craft\gql\GqlEntityRegistry;
 use craft\helpers\Gql as GqlHelper;
 
+use GraphQL\Type\Definition\Type;
+
 class EventGenerator implements GeneratorInterface
 {
     // Static Methods
@@ -38,7 +40,18 @@ class EventGenerator implements GeneratorInterface
                 $contentFieldGqlTypes[$contentField->handle] = $contentField->getContentGqlType();
             }
 
-            $eventTypeFields = Craft::$app->getGql()->prepareFieldDefinitions(array_merge(EventInterface::getFieldDefinitions(), $contentFieldGqlTypes), $typeName);
+            $eventFields = EventInterface::getFieldDefinitions();
+
+            foreach ($eventType->getFieldLayout()->getGeneratedFields() as $generatedField) {
+                $handle = $generatedField['handle'] ?? '';
+
+                // An event's own field is kept over a generated one with the same handle, such as `startDate`
+                if ($handle !== '' && !isset($eventFields[$handle])) {
+                    $contentFieldGqlTypes[$handle] ??= Type::string();
+                }
+            }
+
+            $eventTypeFields = Craft::$app->getGql()->prepareFieldDefinitions(array_merge($eventFields, $contentFieldGqlTypes), $typeName);
 
             $gqlTypes[$typeName] = GqlEntityRegistry::getEntity($typeName) ?: GqlEntityRegistry::createEntity($typeName, new EventType([
                 'name' => $typeName,

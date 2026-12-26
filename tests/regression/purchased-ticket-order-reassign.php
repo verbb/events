@@ -141,6 +141,27 @@ try {
     $before = $load($moved->id)->lineItemId;
     $cpSave($load($moved->id), $orderB);
     $check($load($moved->id)->lineItemId === $before, 'Saving without changing the order keeps the line item: ' . json_encode(['before' => $before, 'after' => $load($moved->id)->lineItemId]));
+
+    // Tickets moved before Events 3.5 still have the old order's line item.
+    $orderD = $buy([[$adult, 2]]);
+    $orderE = $buy([[$adult, 1]]);
+    [$old, $kept] = PurchasedTicket::find()->orderId($orderD->id)->status(null)->orderBy(['id' => SORT_ASC])->all();
+    $lineD = $orderD->getLineItems()[0];
+    $old->orderId = $orderE->id;
+    $old->setOrder($orderE);
+    $save($old);
+    $old = $load($old->id);
+    $check($old->orderId === $orderE->id && $old->lineItemId === $lineD->id, 'The fixture ticket must have the old order’s line item.');
+
+    $url = Events::$plugin->getPdf()->getPdfUrl($old->getOrder(), $old->getLineItem());
+    $check(str_contains($url, 'number=' . $orderE->number) && !str_contains($url, 'lineItemId'), 'Its download link must cover its whole order, not use the old order’s line item: ' . $url);
+    $url = Events::$plugin->getPdf()->getPdfUrl($orderD, $lineD);
+    $check(str_contains($url, 'lineItemId=' . $lineD->id), 'A line item’s own download link must still use it.');
+
+    $check($service->cancelForLineItem($lineD, 1) === 1, 'One ticket on the old order’s line item must cancel.');
+    $check($load($kept->id)->getIsCancelled(), 'It must be the one still on the old order.');
+    $check($load($old->id)->getIsActive(), 'The ticket moved to another order must stay active.');
+    $check($service->cancelForLineItem($lineD) === 0 && $load($old->id)->getIsActive(), 'Cancelling the whole line item must leave it active too.');
 } finally {
     if ($transaction->isActive) {
         $transaction->rollBack();

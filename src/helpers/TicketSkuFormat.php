@@ -45,6 +45,8 @@ final class TicketSkuFormat
         try {
             $event = new Event(['typeId' => $eventType->id, 'title' => 'Event', 'slug' => 'event']);
             $ticketType = new TicketType(['id' => 1, 'title' => 'Ticket type']);
+            // Its custom fields come from its event's type
+            $ticketType->setOwner($event);
 
             foreach ([[1, '2030-01-01 10:00', '2030-01-01 12:00'], [2, '2030-01-02 14:00', '2030-01-02 17:00']] as [$id, $start, $end]) {
                 $session = new Session(['id' => $id, 'startDate' => new DateTime($start), 'endDate' => new DateTime($end)]);

@@ -1,7 +1,6 @@
 <?php
 namespace verbb\events\gql\interfaces;
 
-use verbb\events\elements\Event;
 use verbb\events\gql\resolvers\PurchasedTicketResolver;
 use verbb\events\gql\types\generators\EventGenerator;
 use verbb\events\helpers\Gql as GqlHelper;
@@ -35,9 +34,7 @@ class EventInterface extends Element
             'name' => static::getName(),
             'fields' => self::class . '::getFieldDefinitions',
             'description' => 'This is the interface implemented by all events.',
-            'resolveType' => function(Event $value) {
-                return $value->getGqlTypeName();
-            },
+            'resolveType' => self::class . '::resolveElementTypeName',
         ]));
 
         EventGenerator::generateTypes();
@@ -53,6 +50,11 @@ class EventInterface extends Element
     public static function getFieldDefinitions(): array
     {
         $fields = [
+            'url' => [
+                'name' => 'url',
+                'type' => Type::string(),
+                'description' => 'The event’s full URL.',
+            ],
             'sessions' => [
                 'name' => 'sessions',
                 'type' => Type::listOf(SessionInterface::getType()),

@@ -43,7 +43,7 @@ class TicketTypeCapacityField extends BaseNativeField
         return Cp::textHtml([
             'id' => 'capacity',
             'name' => 'capacity',
-            'value' => $element->capacity,
+            'value' => $element->getIntegerForInput('capacity'),
         ]);
     }
 }

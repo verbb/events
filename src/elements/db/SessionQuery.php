@@ -34,6 +34,7 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
     public mixed $primaryOwnerId = null;
     public mixed $ownerId = null;
     public mixed $eventId = null;
+    public mixed $typeId = null;
     public mixed $fieldId = null;
     public ?bool $allowOwnerDrafts = null;
     public ?bool $allowOwnerRevisions = null;
@@ -119,6 +120,14 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
     public function eventId(mixed $value): static
     {
         return $this->ownerId($value);
+    }
+
+    // The ID of the event's type
+    public function typeId(mixed $value): static
+    {
+        $this->typeId = $value;
+
+        return $this;
     }
 
     public function primaryOwnerId(mixed $value): static
@@ -259,8 +268,8 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
             throw new InvalidConfigException('Invalid ownerId param value');
         }
 
-        // An empty list of owners matches nothing, as in Craft's nested element queries.
-        if ($this->ownerId === [] || $this->primaryOwnerId === []) {
+        // An empty list of owners matches nothing, as in Craft's nested element queries. The same goes for event types.
+        if ($this->ownerId === [] || $this->primaryOwnerId === [] || $this->typeId === []) {
             return false;
         }
 
@@ -372,12 +381,21 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
 
     protected function afterPrepare(): bool
     {
-        $removeSubqueryOrderBy = ['isRecurring'];
-
-        if (is_array($this->subQuery->orderBy)) {
-            foreach ($removeSubqueryOrderBy as $column) {
-                unset($this->subQuery->orderBy[$column]);
+        // `isRecurring` is only an alias in the main query, so sort by what it stands for. The subquery has to sort by it too,
+        // as that's where the limit and offset pick the page.
+        foreach ([$this->query, $this->subQuery] as $query) {
+            if (!is_array($query->orderBy) || !isset($query->orderBy['isRecurring'])) {
+                continue;
             }
+
+            $orderBy = [];
+
+            foreach ($query->orderBy as $column => $direction) {
+                $orderBy[$column === 'isRecurring' ? '([[events_sessions.groupUid]] IS NOT NULL)' : $column] = $direction;
+            }
+
+            // Most sessions tie on this, so finish with a unique column to stop pages repeating or skipping any.
+            $query->orderBy = $orderBy + ['elements.id' => $this->inReverse ? SORT_DESC : SORT_ASC];
         }
 
         return parent::afterPrepare();
@@ -468,7 +486,8 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
         }
 
         if ($this->hasEvent instanceof EventQuery) {
-            $eventQuery = $this->hasEvent;
+            // Leave the caller's query as it was, so it can still be used to get the events
+            $eventQuery = clone $this->hasEvent;
         } elseif (is_array($this->hasEvent)) {
             $eventQuery = Event::find();
             $eventQuery = Craft::configure($eventQuery, EventQueryHelper::getEventCriteria($this->hasEvent));

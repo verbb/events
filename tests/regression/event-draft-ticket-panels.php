@@ -12,7 +12,8 @@ use verbb\events\fieldlayoutelements\TicketsField;
 
 // Tickets and purchased tickets only exist for the live event. Drafts of a published event, provisional or named,
 // show the live event's Tickets, Purchased Tickets and Ticket Status panels read-only, instead of hiding them while
-// someone edits. Unpublished drafts have no live event, so they still show none of them.
+// someone edits. Unpublished drafts have no live event, so they still show none of them. A page that's read-only as a whole
+// says when ticket updates are pending or have failed, without a button to apply them.
 
 $appPath = getenv('VERBB_TEST_APP');
 $database = getenv('VERBB_TEST_DISPOSABLE_DATABASE');
@@ -54,7 +55,7 @@ $view = $app->getView();
 
 // Render a native field the way the edit page does, keeping the JS that sets up its index. The index's criteria
 // hold the owner it lists elements for. On a draft, Craft's nested element manager would point those criteria at the
-// draft after the first autosave (checked in a browser, see the Q16 notes), so drafts must use a plain index.
+// draft after the first autosave, so drafts must use a plain index.
 $render = static function($field, $element) use ($view): array {
     $view->startJsBuffer();
     $html = $field->formHtml($element);
@@ -72,6 +73,7 @@ $render = static function($field, $element) use ($view): array {
         'ownerId' => (int)($owner[1] ?? 0),
         'static' => ($static[1] ?? null) === 'true',
         'manager' => str_contains($js, 'Craft.NestedElementManager'),
+        'keepsOwner' => (bool)preg_match('/criteria\["(?:eventId|sessionId|ticketTypeId)"\] = ' . $element->id . ';/', $js),
     ];
 };
 $sidebar = static function(Event $event) use ($view): array {
@@ -126,6 +128,9 @@ try {
             $check($panel['ownerId'] === $event->id, "The $name panel on $label lists the live event’s elements, got owner " . $panel['ownerId'] . '.');
             $check($panel['static'] === $static, "The $name panel on $label is " . ($static ? 'read-only' : 'editable as before') . '.');
             $check($panel['manager'] === !$static, "The $name panel on $label " . ($static ? 'doesn’t follow the draft’s autosaves' : 'uses the nested element manager as before') . '.');
+
+            // Only a browser can run the autosave itself. This checks that the page undoes Craft's change to the owner.
+            $check($static || $panel['keepsOwner'], "The $name panel on $label keeps listing its elements after an autosave creates a draft.");
         }
 
         $status = $sidebar($owner);
@@ -141,16 +146,47 @@ try {
     $status = $sidebar($load($provisional->id));
     $check($status['pending'] && !$status['button'], 'A draft says the live event’s ticket updates are pending, without a button to apply them: ' . json_encode($status));
 
-    // An unpublished draft has no live event, and nothing of its own yet.
+    // An unpublished draft has no live event, and no tickets even once it has a session and a ticket type.
+    $unpublished = $load($unpublished->id);
+    $check(!$sidebar($unpublished)['status'], 'A new unpublished draft shows no Ticket Status panel.');
+    $save(new Session(['primaryOwner' => $unpublished, 'owner' => $unpublished, 'siteId' => $siteId, 'startDate' => new DateTime('+60 days 10:00'), 'endDate' => new DateTime('+60 days 12:00')]));
+    $save(new TicketType(['primaryOwner' => $unpublished, 'owner' => $unpublished, 'siteId' => $siteId, 'title' => 'Standard', 'price' => 10, 'capacity' => 5]));
     $unpublished = $load($unpublished->id);
     $check(!$render(new TicketsField(), $unpublished)['shown'], 'An unpublished draft shows no Tickets panel.');
     $check(!$render(new PurchasedTicketsField(), $unpublished)['shown'], 'An unpublished draft shows no Purchased Tickets panel.');
-    $check(!$sidebar($unpublished)['status'], 'An unpublished draft shows no Ticket Status panel.');
+    $status = $sidebar($unpublished);
+    $check(!$status['status'] && !$status['button'], 'An unpublished draft with a session and a ticket type shows no Ticket Status panel: ' . json_encode($status));
+
+    // Publishing it makes its ticket updates pending, and the panel offers to apply them.
+    $app->getDrafts()->applyDraft($unpublished);
+    $status = $sidebar($load($unpublished->id));
+    $check($status['pending'] && $status['button'], 'The event shows its pending ticket updates once it’s published: ' . json_encode($status));
 
     // A draft of a session shows the live session's purchased tickets in the same way.
     $sessionDraft = $app->getDrafts()->createDraft(Session::find()->id($session->id)->status(null)->one(), $admin->id, null, null, [], true);
     $panel = $render(new PurchasedTicketsField(), $sessionDraft);
     $check($panel['shown'] && $panel['ownerId'] === $session->id && $panel['static'] && !$panel['manager'], 'A session draft lists the live session’s purchased tickets, read-only: ' . json_encode($panel));
+
+    // Craft makes the whole page read-only for someone who can view the event but not save it, which leaves the panel's
+    // buttons without a form to submit.
+    $statusPanel = static function(bool $static) use ($view, $load, $event): string {
+        $view->startJsBuffer();
+        $html = $load($event->id)->getSidebarHtml($static);
+        $view->clearJsBuffer();
+
+        return $html;
+    };
+    $check(str_contains($statusPanel(false), 'Apply ticket updates'), 'The live event still offers to apply its pending ticket updates.');
+    $html = $statusPanel(true);
+    $check(str_contains($html, 'updates should be applied'), 'A read-only page says ticket updates are pending.');
+    $check(!str_contains($html, 'Apply ticket updates'), 'A read-only page has no button to apply ticket updates.');
+    $check(str_contains($html, 'data-events-ticket-status'), 'A read-only page still follows a running update.');
+
+    $updates = Events::$plugin->getEventTicketUpdates();
+    $updates->markFailed($updates->queueUpdate($load($event->id)), 'Regression failure');
+    $check(str_contains($statusPanel(false), 'Retry ticket updates'), 'The live event offers to retry failed ticket updates.');
+    $html = $statusPanel(true);
+    $check(str_contains($html, 'Regression failure') && !str_contains($html, 'Retry ticket updates'), 'A read-only page says ticket updates failed, without a button to retry them.');
 } finally {
     if ($transaction->isActive) {
         $transaction->rollBack();

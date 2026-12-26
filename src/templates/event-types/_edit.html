@@ -71,7 +71,7 @@
 
         {{ forms.textField({
             label: 'Ticket Title Format' | t('events'),
-            instructions: 'What the auto-generated ticket titles should look like. You can include tags that output ticket properties, such as {ex1}. All custom fields used must be set to required.' | t('events', { ex1: '<code>{myCustomField}</code>' }),
+            instructions: 'What the auto-generated ticket titles should look like. You can include tags that output ticket properties, or custom fields from the session or ticket type, such as {ex1} or {ex2}. All custom fields used must be set to required.' | t('events', { ex1: '<code>{session.myCustomField}</code>', ex2: '<code>{type.myCustomField}</code>' }),
             id: 'ticketTitleFormat',
             name: 'ticketTitleFormat',
             required: true,
@@ -82,11 +82,11 @@
 
         {{ forms.textField({
             label: 'Ticket SKU Format' | t('events'),
-            instructions: 'What the auto-generated ticket SKUs should look like. You can include tags that output ticket properties, such as {ex1}. All custom fields used must be set to required.' | t('events', { ex1: '<code>{myCustomField}</code>' }),
+            instructions: 'What the auto-generated ticket SKUs should look like. You can include tags that output ticket properties, or custom fields from the session or ticket type, such as {ex1} or {ex2}. All custom fields used must be set to required.' | t('events', { ex1: '<code>{session.myCustomField}</code>', ex2: '<code>{type.myCustomField}</code>' }),
             id: 'ticketSkuFormat',
             name: 'ticketSkuFormat',
             class: 'code ltr',
-            placeholder: '{randomString(10)}',
+            placeholder: 'random' | t('events'),
             value: eventType.ticketSkuFormat,
             errors: eventType.getErrors('ticketSkuFormat'),
         }) }}
@@ -247,20 +247,24 @@
 
         <h3>{{ 'Tickets' | t('events') }}</h3>
 
+        {# With no category, or a deleted one, show the default that its tickets use. Saving stores the category shown. #}
+        {% set taxCategories = craft.commerce.taxCategories.getAllTaxCategoriesAsList() %}
+        {% set shippingCategories = craft.commerce.shippingCategories.getAllShippingCategoriesAsList() %}
+
         {{ forms.selectField({
             label: 'Tax Category' | t('commerce'),
             name: 'taxCategoryId',
-            value: eventType.taxCategoryId,
+            value: taxCategories[eventType.taxCategoryId] is defined ? eventType.taxCategoryId : craft.commerce.taxCategories.getDefaultTaxCategory().id,
             required: true,
-            options: craft.commerce.taxCategories.getAllTaxCategoriesAsList(),
+            options: taxCategories,
         }) }}
 
         {{ forms.selectField({
             label: 'Shipping Category' | t('commerce'),
             name: 'shippingCategoryId',
-            value: eventType.shippingCategoryId,
+            value: shippingCategories[eventType.shippingCategoryId] is defined ? eventType.shippingCategoryId : craft.commerce.shippingCategories.getDefaultShippingCategory(craft.commerce.stores.currentStore.id).id,
             required: true,
-            options: craft.commerce.shippingCategories.getAllShippingCategoriesAsList(),
+            options: shippingCategories,
         }) }}
     </div>
 

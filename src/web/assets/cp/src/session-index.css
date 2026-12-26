@@ -4,6 +4,10 @@
     margin: 0 -24px;
 }
 
+.delete-session-modal .apply-changes--custom:not(.hidden) + div .notice {
+    padding-top: 16px;
+}
+
 .delete-session-modal .options label {
     display: inline-block;
     line-height: 30px;

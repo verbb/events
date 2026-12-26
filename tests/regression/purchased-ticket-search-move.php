@@ -2,16 +2,21 @@
 
 use craft\commerce\Plugin as Commerce;
 use craft\commerce\elements\Order;
+use craft\commerce\events\OrderStatusEvent;
+use craft\commerce\models\OrderStatus;
+use craft\commerce\services\OrderHistories;
 use craft\db\Query;
 use craft\db\Table;
 use craft\elements\User;
 use craft\helpers\StringHelper;
+use craft\queue\jobs\UpdateSearchIndex;
 use verbb\events\Events;
 use verbb\events\elements\Event;
 use verbb\events\elements\PurchasedTicket;
 use verbb\events\elements\Session;
 use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
+use yii\base\Event as YiiEvent;
 
 // A purchased ticket is searched by its event, ticket and order. Moving it to another ticket or order on its edit page
 // must update those keywords, while saves that move nothing must not queue a search update.
@@ -84,6 +89,7 @@ $cpSave = static function(int $id, Ticket $ticket, Order $order) use ($app): voi
 // Craft queues search updates for web requests, and runs them straight away on the command line.
 $app->request->setIsConsoleRequest(false);
 
+$app->projectConfig->writeYamlAutomatically = false;
 $transaction = $app->db->beginTransaction();
 
 try {
@@ -134,6 +140,64 @@ try {
     $words = $keywords($id);
     $check($words['order'] === 'betaorder', 'A ticket moved to another order is indexed under that order: ' . json_encode($words));
     $check($words['event'] === 'harbour cruise', 'Its event keywords are unchanged.');
+
+    // The order's own reference changes, as staff can do in Commerce's order editor
+    $lastJobId = static fn(): int => (int)(new Query())->from(Table::QUEUE)->max('id');
+    $runSearchJobs = static function(int $since) use ($app): array {
+        $jobs = array_map(static fn($job) => unserialize(is_resource($job) ? stream_get_contents($job) : $job), (new Query())->select('job')->from(Table::QUEUE)->where(['>', 'id', $since])->column());
+        $jobs = array_values(array_filter($jobs, static fn($job) => $job instanceof UpdateSearchIndex && $job->elementType === PurchasedTicket::class));
+
+        foreach ($jobs as $job) {
+            $job->execute($app->queue);
+        }
+
+        return array_map(static fn(UpdateSearchIndex $job) => (array)$job->elementId, $jobs);
+    };
+    $app->db->createCommand()->update('{{%commerce_orders}}', ['isCompleted' => true, 'dateOrdered' => '2027-01-01 00:00:00'], ['id' => [$first->id, $second->id]])->execute();
+    $loadOrder = static fn(int $id): Order => Order::find()->id($id)->status(null)->one();
+    $since = $lastJobId();
+    $edited = $loadOrder($second->id);
+    $edited->message = 'Paid by invoice';
+    $save($edited);
+    $check($runSearchJobs($since) === [], 'Saving an order without changing its reference doesn’t queue a search update.');
+    $since = $lastJobId();
+    $edited = $loadOrder($second->id);
+    $edited->reference = 'INV2001';
+    $save($edited);
+    $check($runSearchJobs($since) === [[$id]], 'Changing an order’s reference queues a search update for its purchased tickets only.');
+    $words = $keywords($id);
+    $check($words['order'] === 'inv2001', 'A purchased ticket is indexed under its order’s new reference: ' . json_encode($words));
+    $check($words['event'] === 'harbour cruise' && str_contains($words['ticket'], 'deck pass'), 'Its other keywords are unchanged.');
+    $since = $lastJobId();
+    $save($edited);
+    $check($runSearchJobs($since) === [], 'Saving the order again doesn’t queue another.');
+    $since = $lastJobId();
+    $edited = $loadOrder($first->id);
+    $edited->reference = 'INV2002';
+    $save($edited);
+    $check($runSearchJobs($since) === [], 'An order with no purchased tickets doesn’t queue one.');
+
+    // Changing the reference and status together, on a site that saves the order again when its status changes
+    $statuses = Commerce::getInstance()->getOrderStatuses();
+    $status = new OrderStatus(['name' => 'Invoiced', 'handle' => 'searchMoveInvoiced', 'color' => 'blue', 'storeId' => $second->storeId]);
+    $check($statuses->saveOrderStatus($status, []), 'An order status can be saved.');
+    $saves = 0;
+    $handler = static function(OrderStatusEvent $event) use ($save, &$saves): void {
+        if (!$saves++) {
+            $event->order->message = 'Invoiced';
+            $save($event->order);
+        }
+    };
+    YiiEvent::on(OrderHistories::class, OrderHistories::EVENT_ORDER_STATUS_CHANGE, $handler);
+    $since = $lastJobId();
+    $edited = $loadOrder($second->id);
+    $edited->reference = 'INV2003';
+    $edited->orderStatusId = $status->id;
+    $save($edited);
+    YiiEvent::off(OrderHistories::class, OrderHistories::EVENT_ORDER_STATUS_CHANGE, $handler);
+    $check($saves > 0, 'The order is saved again during its own save.');
+    $check($runSearchJobs($since) === [[$id]], 'A reference changed in that save still queues one search update.');
+    $check($keywords($id)['order'] === 'inv2003', 'The purchased ticket is indexed under that reference: ' . json_encode($keywords($id)));
 
     // A script that moves the ticket by ID, with the index updated straight away
     $purchased = $load($id);

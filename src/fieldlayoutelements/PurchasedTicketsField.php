@@ -67,7 +67,7 @@ class PurchasedTicketsField extends BaseNativeField
             return DraftIndexes::indexHtml(PurchasedTicket::class, $canonical->getPurchasedTicketManager($canonical), $canonical);
         }
 
-        return $element->getPurchasedTicketManager($element)->getIndexHtml($element, [
+        return DraftIndexes::liveIndexHtml($element->getPurchasedTicketManager($element), $element, [
             'allowedViewModes' => [ElementIndexViewMode::Table],
             'inlineEditable' => false,
         ]);

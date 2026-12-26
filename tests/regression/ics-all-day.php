@@ -153,6 +153,41 @@ try {
     $create('2027-03-11 10:00', '2027-03-11 12:00', false, $mixedEvent);
     $check($eventIcs($mixedEvent) === ['DTSTART:20270310T080000Z', 'DTEND:20270311T200000Z'], 'An event mixing all-day and timed sessions stays timed: ' . json_encode($eventIcs($mixedEvent)));
     $check(Event::find()->id($mixedEvent->id)->one()->getIcsEvent()?->isAllDay() === false, 'getIcsEvent() doesn’t mark a mixed event as all-day.');
+
+    // When its last session is all-day, a mixed event covers that whole day. Daylight saving starts on 14 March, so the day
+    // after it starts at 7am UTC rather than 8am.
+    $allDayLast = $newEvent('ICS mixed event, all-day last');
+    $create('2027-03-13 10:00', '2027-03-13 12:00', false, $allDayLast);
+    $create('2027-03-14 00:00', '2027-03-14 00:00', true, $allDayLast);
+    $expected = ['DTSTART:20270313T180000Z', 'DTEND:20270315T070000Z'];
+    $check($eventIcs($allDayLast) === $expected, 'A mixed event covers its last day when that’s all-day: ' . json_encode($eventIcs($allDayLast)));
+    $element = Event::find()->id($allDayLast->id)->one();
+    $check($element->getIcsEvent()?->isAllDay() === false, 'It’s still a timed entry.');
+    $check($element->endDate->format('Y-m-d H:i') === '2027-03-14 00:00', 'Exporting doesn’t change the event’s dates: ' . $element->endDate->format('c'));
+
+    foreach (['Australia/Sydney', 'Pacific/Honolulu'] as $timeZone) {
+        $type->icsTimezone = $timeZone;
+        $check($eventIcs($allDayLast) === $expected, "A forced ICS time zone ($timeZone) keeps the end: " . json_encode($eventIcs($allDayLast)));
+        $type->icsTimezone = $storedIcsTimezone;
+        $useTimeZone($timeZone);
+
+        try {
+            $check($eventIcs($allDayLast) === $expected, "The end doesn’t follow the request’s time zone ($timeZone): " . json_encode($eventIcs($allDayLast)));
+        } finally {
+            $useTimeZone($systemTimeZone);
+        }
+    }
+
+    $create('2027-03-15 00:00', '2027-03-15 00:00', true, $allDayLast, false);
+    $check($eventIcs($allDayLast) === $expected, 'A disabled all-day session doesn’t count: ' . json_encode($eventIcs($allDayLast)));
+    $create('2027-03-14 20:00', '2027-03-15 02:00', false, $allDayLast);
+    $check($eventIcs($allDayLast) === ['DTSTART:20270313T180000Z', 'DTEND:20270315T090000Z'], 'A timed session that ends later still sets the end: ' . json_encode($eventIcs($allDayLast)));
+
+    // An all-day session over two days, with times typed
+    $typedLast = $newEvent('ICS mixed event, typed times');
+    $create('2027-03-09 10:00', '2027-03-09 12:00', false, $typedLast);
+    $create('2027-03-10 09:00', '2027-03-11 17:00', true, $typedLast);
+    $check($eventIcs($typedLast) === ['DTSTART:20270309T180000Z', 'DTEND:20270312T080000Z'], 'An all-day session with times covers its last day too: ' . json_encode($eventIcs($typedLast)));
 } finally {
     $type->sessionTitleFormat = $storedTitleFormat;
     $type->icsTimezone = $storedIcsTimezone;

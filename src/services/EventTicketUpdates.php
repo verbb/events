@@ -13,6 +13,7 @@ use craft\helpers\Queue;
 use craft\helpers\UrlHelper;
 
 use yii\base\Component;
+use yii\queue\ExecEvent;
 
 class EventTicketUpdates extends Component
 {
@@ -210,6 +211,24 @@ class EventTicketUpdates extends Component
 
         $update->status = EventTicketUpdate::STATUS_FAILED;
         $update->error = $error;
+    }
+
+    /**
+     * Fails the update of a job that was killed, such as at its time limit or when it runs out of memory. The job can't do
+     * that itself, and the event page would show the update as running until it's treated as abandoned.
+     */
+    public function onJobError(ExecEvent $event): void
+    {
+        if (!$event->job instanceof UpdateEventTickets || $event->retry) {
+            return;
+        }
+
+        $update = $this->getUpdateById((int)$event->job->updateId);
+
+        // An error inside the job has already failed the update, with its own message
+        if ($update?->isActive()) {
+            $this->markFailed($update, Craft::t('events', 'Ticket updates didn’t finish. Apply them again.'));
+        }
     }
 
 

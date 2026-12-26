@@ -5,6 +5,8 @@ use verbb\events\Events;
 use verbb\events\elements\Event;
 use verbb\events\elements\Session;
 use verbb\events\elements\TicketType;
+use verbb\events\fieldlayoutelements\PurchasedTicketsField;
+use verbb\events\fieldlayoutelements\TicketsField;
 use verbb\events\errors\EventTypeNotFoundException;
 use verbb\events\events\EventTypeEvent;
 use verbb\events\helpers\EventTypeCategories;
@@ -132,6 +134,17 @@ class EventTypes extends Component
         return ArrayHelper::getColumn($this->getCreatableEventTypes(), 'id', false);
     }
 
+    /**
+     * Loads the event types again when they're next needed, for a long process that another one could have changed them
+     * during.
+     *
+     * @internal
+     */
+    public function refreshEventTypes(): void
+    {
+        $this->_eventTypes = null;
+    }
+
     public function getEventTypeSites(int $eventTypeId): array
     {
         $results = EventTypeSiteRecord::find()
@@ -213,7 +226,8 @@ class EventTypes extends Component
         $transaction = $db->beginTransaction();
 
         try {
-            $siteData = $data['siteSettings'];
+            // The project config leaves out empty arrays, which is what an event type has once its only site is deleted
+            $siteData = $data['siteSettings'] ?? [];
 
             // Basic data
             $eventTypeRecord = $this->_getEventTypeRecord($eventTypeUid);
@@ -224,12 +238,17 @@ class EventTypes extends Component
             $eventTypeRecord->uid = $eventTypeUid;
             $eventTypeRecord->name = $data['name'];
             $eventTypeRecord->handle = $data['handle'];
-            $eventTypeRecord->enableVersioning = $data['enableVersioning'];
+            $eventTypeRecord->enableVersioning = $data['enableVersioning'] ?? false;
             $eventTypeRecord->icsTimezone = $data['icsTimezone'] ?? null;
             $eventTypeRecord->icsDescriptionFieldHandle = $data['icsDescriptionFieldHandle'] ?? null;
             $eventTypeRecord->icsLocationFieldHandle = $data['icsLocationFieldHandle'] ?? null;
-            $eventTypeRecord->taxCategoryId = EventTypeCategories::getTaxCategoryIdFromConfig($data);
-            $eventTypeRecord->shippingCategoryId = EventTypeCategories::getShippingCategoryIdFromConfig($data);
+
+            // Events 2 config, which an upgraded event type has until it's next saved, has no categories to apply. Keep the
+            // ones the upgrade gave it. Events 3 always writes `enableVersioning`.
+            if (isset($data['enableVersioning'])) {
+                $eventTypeRecord->taxCategoryId = EventTypeCategories::getTaxCategoryIdFromConfig($data);
+                $eventTypeRecord->shippingCategoryId = EventTypeCategories::getShippingCategoryIdFromConfig($data);
+            }
 
             // Changing titles for things will mean we need to resave elements
             $sessionTitleFormat = $data['sessionTitleFormat'] ?? '{dateSummary}';
@@ -250,6 +269,11 @@ class EventTypes extends Component
             $eventTypeRecord->ticketSkuFormat = $ticketSkuFormat;
             $eventTypeRecord->purchasedTicketTitleFormat = $purchasedTicketTitleFormat;
 
+            // The Events 2 upgrade changes event types and their field layouts in the database only, so their project config stays
+            // as Events 2 wrote it until each one is next saved. That config has no session or ticket type layouts, and an event
+            // layout without the panels the upgrade added, so keep the first two and add the panels.
+            $isEvents2Config = !isset($data['enableVersioning']) && !isset($data['sessionFieldLayouts']) && !isset($data['ticketFieldLayouts']);
+
             if (!empty($data['eventFieldLayouts']) && !empty($config = reset($data['eventFieldLayouts']))) {
                 // Save the main field layout
                 $shouldResaveEvents = $shouldResaveEvents || $oldEventFieldLayoutConfig !== $config;
@@ -259,10 +283,14 @@ class EventTypes extends Component
                 $layout->type = Event::class;
                 $layout->uid = key($data['eventFieldLayouts']);
 
+                if ($isEvents2Config) {
+                    $this->_addTicketPanels($layout);
+                }
+
                 $fieldsService->saveLayout($layout, false);
 
                 $eventTypeRecord->fieldLayoutId = $layout->id;
-            } elseif ($eventTypeRecord->fieldLayoutId) {
+            } elseif ($eventTypeRecord->fieldLayoutId && !$isEvents2Config) {
                 // Delete the main field layout
                 $shouldResaveEvents = true;
                 $fieldsService->deleteLayoutById($eventTypeRecord->fieldLayoutId);
@@ -279,7 +307,7 @@ class EventTypes extends Component
                 $fieldsService->saveLayout($layout, false);
 
                 $eventTypeRecord->sessionFieldLayoutId = $layout->id;
-            } elseif ($eventTypeRecord->sessionFieldLayoutId) {
+            } elseif ($eventTypeRecord->sessionFieldLayoutId && !$isEvents2Config) {
                 // Delete the session field layout
                 $fieldsService->deleteLayoutById($eventTypeRecord->sessionFieldLayoutId);
                 $eventTypeRecord->sessionFieldLayoutId = null;
@@ -295,7 +323,7 @@ class EventTypes extends Component
                 $fieldsService->saveLayout($layout, false);
 
                 $eventTypeRecord->ticketTypeFieldLayoutId = $layout->id;
-            } elseif ($eventTypeRecord->ticketTypeFieldLayoutId) {
+            } elseif ($eventTypeRecord->ticketTypeFieldLayoutId && !$isEvents2Config) {
                 // Delete the ticket field layout
                 $fieldsService->deleteLayoutById($eventTypeRecord->ticketTypeFieldLayoutId);
                 $eventTypeRecord->ticketTypeFieldLayoutId = null;
@@ -415,11 +443,16 @@ class EventTypes extends Component
 
             $transaction->commit();
 
-            if (!$isNewEventType && $shouldResaveEvents) {
+            // Resave from the sites the event type still has. An element can't be saved from a site it no longer supports,
+            // and saving it from any other site is what removes its rows for the sites that were turned off.
+            // With no sites left there's nothing to save them from, and Craft reads an empty list as the current site.
+            $resaveSiteIds = array_values($siteIdMap);
+
+            if ($resaveSiteIds && !$isNewEventType && $shouldResaveEvents) {
                 Craft::$app->getQueue()->push(new ResaveElements([
                     'elementType' => Event::class,
                     'criteria' => [
-                        'siteId' => '*',
+                        'siteId' => $resaveSiteIds,
                         'unique' => true,
                         'status' => null,
                         'typeId' => $eventTypeRecord->id,
@@ -427,11 +460,11 @@ class EventTypes extends Component
                 ]));
             }
 
-            if (!$isNewEventType && $shouldResaveEventSessions) {
+            if ($resaveSiteIds && !$isNewEventType && $shouldResaveEventSessions) {
                 Craft::$app->getQueue()->push(new ResaveElements([
                     'elementType' => Session::class,
                     'criteria' => [
-                        'siteId' => '*',
+                        'siteId' => $resaveSiteIds,
                         'unique' => true,
                         'status' => null,
                         'eventId' => Event::find()->typeId($eventTypeRecord->id)->status(null)->ids(),
@@ -449,8 +482,9 @@ class EventTypes extends Component
         $this->_eventTypes = null;
 
         // Commerce stores ticket titles as their descriptions, so bring them in line with the new Ticket Title Format.
-        // This needs the cleared cache, so tickets render with the new format.
-        if ($shouldUpdateTicketDescriptions && ($eventIds = Event::find()->typeId($eventTypeRecord->id)->status(null)->ids())) {
+        // This needs the cleared cache, so tickets render with the new format. Look for events on every site, as the event
+        // type might not be enabled for the current one.
+        if ($shouldUpdateTicketDescriptions && ($eventIds = Event::find()->typeId($eventTypeRecord->id)->siteId('*')->unique()->status(null)->ids())) {
             TicketDescriptions::sync(['eventId' => $eventIds]);
         }
 
@@ -611,6 +645,21 @@ class EventTypes extends Component
         }
 
         return $this->_eventTypes;
+    }
+
+    /**
+     * Adds the panels that the Events 2 upgrade gives an event field layout.
+     */
+    private function _addTicketPanels(FieldLayout $layout): void
+    {
+        $tabs = $layout->getTabs();
+        $elements = array_merge(...array_map(fn($tab) => $tab->getElements(), $tabs));
+
+        foreach ([TicketsField::class, PurchasedTicketsField::class] as $class) {
+            if ($tabs && !array_filter($elements, fn($element) => $element instanceof $class)) {
+                $tabs[0]->setElements([...$tabs[0]->getElements(), new $class()]);
+            }
+        }
     }
 
     private function _createEventTypeQuery(): Query

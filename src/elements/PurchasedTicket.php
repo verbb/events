@@ -293,6 +293,7 @@ class PurchasedTicket extends Element
 
     private static array $_failedTitleFormats = [];
     private static array $_orderReferences = [];
+    private ?string $_renderedTitle = null;
     private ?Event $_event = null;
     private ?Session $_session = null;
     private ?Ticket $_ticket = null;
@@ -308,9 +309,9 @@ class PurchasedTicket extends Element
 
     public function init(): void
     {
-        if ($title = $this->getDynamicTitle()) {
-            // The title format isn't validated, so keep it within the title column's length
-            $this->title = mb_substr($title, 0, 255);
+        // One that's being loaded doesn't have its custom field values yet, so its title is updated by the query instead
+        if (!$this->id) {
+            $this->updateTitle();
         }
 
         parent::init();
@@ -372,6 +373,27 @@ class PurchasedTicket extends Element
         return null;
     }
 
+    public function setFieldValuesFromRequest(string $paramNamespace = ''): void
+    {
+        parent::setFieldValuesFromRequest($paramNamespace);
+
+        // The fields come with the ticket type's conditions, which say which ticket types have a field. Craft checks them
+        // against the purchased ticket's own title and values, and drops what was posted for a field that doesn't match. The
+        // edit page shows every field, so set the rest here. Conditions about the user still count.
+        $request = Craft::$app->getRequest();
+        $values = $paramNamespace !== '' ? $request->getBodyParam($paramNamespace, []) : $request->getBodyParams();
+        $fieldLayout = $this->getFieldLayout();
+        $setHandles = array_column($fieldLayout?->getEditableCustomFields($this) ?? [], 'handle');
+
+        foreach ($fieldLayout?->getCustomFieldElements() ?? [] as $fieldElement) {
+            $handle = $fieldElement->attribute();
+
+            if (isset($values[$handle]) && !in_array($handle, $setHandles, true) && $fieldElement->showInForm() && $fieldElement->editable(null)) {
+                $this->setFieldValueFromRequest($handle, $values[$handle]);
+            }
+        }
+    }
+
     public function getDynamicTitle(): ?string
     {
         if ($eventType = $this->getEvent()?->getType()) {
@@ -401,6 +423,19 @@ class PurchasedTicket extends Element
         }
 
         return null;
+    }
+
+    /**
+     * Renders the title from the event type's Purchased Ticket Title Format.
+     *
+     * @internal
+     */
+    public function updateTitle(): void
+    {
+        if ($title = $this->getDynamicTitle()) {
+            // The title format isn't validated, so keep it within the title column's length. Craft trims titles too.
+            $this->title = $this->_renderedTitle = trim(mb_substr($title, 0, 255));
+        }
     }
 
     public function getIsActive(): bool
@@ -509,6 +544,7 @@ class PurchasedTicket extends Element
     public function setTicketType(?TicketType $ticketType): void
     {
         $this->_ticketType = $ticketType;
+        $this->_fieldLayoutTicketType = null;
     }
 
     public function getOrder(): ?Order
@@ -726,6 +762,11 @@ class PurchasedTicket extends Element
         }
 
         $purchasedTicketRecord->save(false);
+
+        // Its custom field values are set by now. Leave a title that something else has changed since it was rendered.
+        if ($this->title === $this->_renderedTitle) {
+            $this->updateTitle();
+        }
 
         parent::afterSave($isNew);
     }
@@ -981,6 +1022,11 @@ class PurchasedTicket extends Element
 
     private function _logTitleFormatError(string $format, string $reason): void
     {
+        // A new purchased ticket may not have its field values yet. If the format's at fault, it's logged on loading.
+        if (!$this->id) {
+            return;
+        }
+
         // Titles are rendered for every purchased ticket that's loaded, so log each format once per request
         if (isset(self::$_failedTitleFormats[$format])) {
             return;

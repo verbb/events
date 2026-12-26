@@ -63,14 +63,23 @@ The Monthly option is perfect for events that repeat on a monthly basis. You can
 - **End after a certain number of occurrences**: Define how many total occurrences you want.
 
 ## Managing Recurring Sessions
-When managing a recurring session, you may need to make changes that affect one or more occurrences. The plugin allows you to control which instances are updated or deleted when you make changes:
+When managing a recurring session, you may need to make changes that affect one or more occurrences. In a draft of a published event, or while the event has unsaved changes, its existing sessions can only be edited one at a time.
+
+The plugin allows you to control which instances are updated or deleted when you make changes:
 
 - **This occurrence**: Changes only apply to the current session you’re editing.
 - **All occurrences**: Changes apply to all sessions in the series.
 - **This and all future occurrences**: Changes apply to the session you’re editing and all future sessions in the series.
 - **Custom range**: Apply changes to a specific range of sessions in the series.
 
+When you change the dates of several occurrences, the others keep their time of day in the system time zone across daylight saving changes, as they do when they’re created. The session you’re editing is saved at the date and time you enter, unless you choose a custom range that doesn’t include it.
+
 This ensures you can fine-tune your recurring events without impacting sessions you don’t want to change, and without the hassle of editing sessions one-by-one.
+
+Some content always stays with its own session, so a change to it has to be made on each occurrence:
+
+- **Matrix, Addresses and Content Block fields**: Changes only apply to the session you’re editing, and the other occurrences keep their own content.
+- **CKEditor fields with entries in them**: Text is only copied when neither session has entries in it. Otherwise, each session keeps its own text.
 
 ## Deleting Sessions
 A session with purchased tickets can’t be deleted on its own, because its purchased tickets would lose their session and ticket. This includes disabled and cancelled purchased tickets, but not ones in the trash. While a session is in the trash, its active purchased tickets can’t be restored from the trash, and its cancelled ones can’t be made active with **Restore tickets**, so restore the session first. The message says how many purchased tickets the session has. When you delete a range of recurring sessions, the ones without purchased tickets are still deleted.

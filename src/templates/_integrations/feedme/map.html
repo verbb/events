@@ -1,11 +1,9 @@
 {% import '_includes/forms' as forms %}
 {% import 'feed-me/_macros' as feedMeMacro %}
 
-{% if feed.elementGroup %}
-    {% set eventTypeId = feed.elementGroup[feed.elementType] %}
-
-    {% set eventType = craft.events.getEventTypeById(eventTypeId) %}
-{% endif %}
+{# Feed Me stores a feed without an event type as a blank string #}
+{% set eventTypeId = feed.elementGroup[feed.elementType] ?? null %}
+{% set eventType = eventTypeId ? craft.events.getEventTypeById(eventTypeId) : null %}
 
 {% set fields = [{
     name: 'Title',
@@ -70,7 +68,7 @@
 
 {% set eventTabs = [] %}
 
-{% if eventType.fieldLayoutId %}
+{% if eventType.fieldLayoutId ?? null %}
     {% set eventTabs = craft.app.fields.getLayoutById(eventType.fieldLayoutId).getTabs() %}
 
     {% for tab in eventTabs %}

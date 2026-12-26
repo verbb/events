@@ -14,6 +14,7 @@ use craft\base\ElementInterface;
 use craft\db\Query;
 use craft\db\Table;
 use craft\errors\SiteNotFoundException;
+use craft\helpers\ArrayHelper;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
 
@@ -59,6 +60,26 @@ class TicketQuery extends PurchasableQuery
 
     // Public Methods
     // =========================================================================
+
+    public function __set($name, $value)
+    {
+        switch ($name) {
+            case 'event':
+                $this->event($value);
+
+                break;
+            case 'session':
+                $this->session($value);
+
+                break;
+            case 'type':
+                $this->type($value);
+
+                break;
+            default:
+                parent::__set($name, $value);
+        }
+    }
 
     public function event(mixed $value): static
     {
@@ -254,6 +275,20 @@ class TicketQuery extends PurchasableQuery
             $this->_joinStoreForSite($this->subQuery);
         }
 
+        // A ticket's title is worked out when it loads and never stored, so sort by the copy Commerce keeps as its description.
+        // A distinct query can only sort by a column it selects, and that isn't one.
+        foreach ($this->query->distinct ? [] : [$this->query, $this->subQuery] as $query) {
+            if (is_array($query->orderBy)) {
+                $orderBy = [];
+
+                foreach ($query->orderBy as $column => $dir) {
+                    $orderBy[in_array($column, ['title', 'elements_sites.title'], true) ? 'commerce_purchasables.description' : $column] = $dir;
+                }
+
+                $query->orderBy = $orderBy;
+            }
+        }
+
         return true;
     }
 
@@ -382,7 +417,8 @@ class TicketQuery extends PurchasableQuery
         }
 
         if ($this->hasEvent instanceof EventQuery) {
-            $eventQuery = $this->hasEvent;
+            // Leave the caller's query as it was, so it can still be used to get the events
+            $eventQuery = clone $this->hasEvent;
         } elseif (is_array($this->hasEvent)) {
             $eventQuery = Event::find();
             $eventQuery = Craft::configure($eventQuery, EventQueryHelper::getEventCriteria($this->hasEvent));
@@ -405,11 +441,11 @@ class TicketQuery extends PurchasableQuery
 
     private function _normalizeCacheTagIds(mixed $value): array
     {
-        if (empty($value)) {
-            return [];
-        }
+        $ids = (array)$value;
 
-        return array_filter((array)$value, fn($id) => is_numeric($id));
+        // Anything but a plain list of IDs, such as `['not', 1]`, can match other events, so leave it to Craft's tag for
+        // all tickets. So can an ID of 0, which isn't used as a condition.
+        return $value && ArrayHelper::isNumeric($ids) ? $ids : [];
     }
 
     private function _applySessionAndTypeJoins($query): void

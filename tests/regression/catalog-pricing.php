@@ -205,6 +205,72 @@ try {
         $check((bool)$baseRow()['hasUpdatePending'], 'The fixture needs the re-save to queue the job.');
         $check($load($ticketId)->getPrice() === 64.0, 'A re-save without a price change must keep the rule price (64), got ' . $load($ticketId)->getPrice() . '.');
     });
+
+    $case('a listing looks up its base prices together', function() use ($app, $check, $commerce, $save, $setRule, $load, $type, $site) {
+        $event = new Event(['typeId' => $type->id, 'siteId' => $site->id, 'title' => 'Catalog pricing listing', 'postDate' => new DateTime('-2 days')]);
+        $save($event);
+
+        foreach (range(1, 3) as $i) {
+            $save(new Session(['primaryOwner' => $event, 'owner' => $event, 'siteId' => $site->id, 'startDate' => new DateTime("+4$i days"), 'endDate' => new DateTime("+4$i days +2 hours")]));
+        }
+
+        foreach ([50, 80] as $price) {
+            $save(new TicketType(['primaryOwner' => $event, 'owner' => $event, 'siteId' => $site->id, 'title' => "Ticket type $price", 'price' => $price, 'capacity' => 20]));
+        }
+
+        $event->updateTickets();
+        $query = static fn() => Ticket::find()->eventId($event->id)->siteId($site->id)->status(null);
+        $ids = $query()->ids();
+        $check(count($ids) === 6, 'The fixture needs six tickets.');
+        $generate = static fn() => $commerce->getCatalogPricing()->generateCatalogPrices($ids);
+        $setRule(-0.1, false);
+        $generate();
+
+        $app->db->enableProfiling = true;
+        $logger = Yii::getLogger();
+        $logger->flushInterval = PHP_INT_MAX;
+        $prices = static fn(array $tickets): array => array_map(static fn(Ticket $ticket) => $ticket->getPrice(), $tickets);
+        $queryCount = static function(callable $callback) use ($logger): int {
+            $logger->messages = [];
+            $callback();
+
+            return $logger->getDbProfiling()[0];
+        };
+
+        $tickets = $query()->all();
+        $queries = $queryCount(static fn() => $prices($tickets));
+        $check($queries === 1, "Reading the price of every ticket in a list must take one query, got $queries.");
+        $check($prices($tickets) === array_map(static fn($id) => $load((int)$id)->getPrice(), $ids), 'Tickets in a list must cost the same as on their own.');
+        $check(array_count_values(array_map('strval', $prices($tickets))) === ['45' => 3, '72' => 3], 'The rule must apply to every ticket.');
+
+        // As event pages read them
+        $event = Event::find()->id($event->id)->siteId($site->id)->with(['tickets'])->one();
+        $queries = $queryCount(static fn() => $prices($event->getTickets()->all()));
+        $check($queries <= 1, "Reading the price of eager-loaded tickets must take one query, got $queries.");
+
+        // Each ticket is still checked against its own base price. These two are missing theirs, or have an outdated one.
+        $db = $app->getDb();
+        $db->createCommand()->delete('{{%commerce_catalogpricing}}', ['purchasableId' => $ids[0], 'catalogPricingRuleId' => null])->execute();
+        $db->createCommand()->update('{{%commerce_catalogpricing}}', ['price' => 40], ['purchasableId' => $ids[1], 'catalogPricingRuleId' => null])->execute();
+        $tickets = $query()->all();
+        $expected = array_map(static fn(Ticket $ticket, int $i) => $ticket->getType()->price * ($i < 2 ? 1 : 0.9), $tickets, array_keys($tickets));
+        $check($prices($tickets) === $expected, 'Tickets without a current base price must cost the ticket type price, got ' . json_encode([$prices($tickets), $expected]) . '.');
+
+        // A price change in the same request, with a list that's only been partly read
+        $generate();
+        $tickets = $query()->all();
+        $check($tickets[0]->getPrice() === 45.0, 'The fixture needs the first ticket to cost 45.');
+        $ticketType = TicketType::find()->id($tickets[0]->typeId)->siteId($site->id)->one();
+        $ticketType->price = 60;
+        $save($ticketType);
+        $new = array_values(array_filter($query()->all(), static fn(Ticket $ticket) => $ticket->typeId === $ticketType->id));
+        $check($prices($new) === [60.0, 60.0, 60.0], 'Until catalog prices are regenerated, tickets must cost the new ticket type price, got ' . json_encode($prices($new)) . '.');
+        $db->createCommand()->update('{{%commerce_purchasables_stores}}', ['basePrice' => 60], ['purchasableId' => array_map(static fn(Ticket $ticket) => $ticket->id, $new)])->execute();
+        $generate();
+        $new = array_values(array_filter($query()->all(), static fn(Ticket $ticket) => $ticket->typeId === $ticketType->id));
+        $check($prices($new) === [54.0, 54.0, 54.0], 'Tickets loaded after that must cost the rule’s new price, got ' . json_encode($prices($new)) . '.');
+        $app->db->enableProfiling = false;
+    });
 } finally {
     $transaction->rollBack();
 }

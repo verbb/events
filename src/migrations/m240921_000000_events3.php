@@ -13,6 +13,7 @@ use Craft;
 use craft\db\Migration;
 use craft\db\Query;
 use craft\db\Table;
+use craft\fields\Matrix;
 use craft\helpers\App;
 use craft\helpers\Json;
 use craft\migrations\BaseContentRefactorMigration;
@@ -34,6 +35,13 @@ class m240921_000000_events3 extends Migration
     {
         // Increase memory limit for this migration
         App::maxPowerCaptain();
+
+        // MySQL can't undo table changes, so an upgrade that stops partway leaves its tables behind, even once Craft has
+        // restored its backup. Running this again on top of them loses purchased tickets' links and makes every session and
+        // ticket type twice. They can also be the only copy of the data, so don't remove them, and stop before any changes.
+        if ($this->db->tableExists('{{%events_legacy_ticket_types}}')) {
+            throw new Exception('An earlier attempt to upgrade Events didn’t finish, and left tables behind. Restore the backup from before the first attempt with `php craft db/restore <file> --drop-all-tables`, then run the upgrade again. That drops every table in the database, so read this first: https://verbb.io/craft-plugins/events/docs/get-started/upgrading-from-v2#if-the-upgrade-fails');
+        }
 
         $this->update(Table::ELEMENTS, ['type' => LegacyTicket::class], ['type' => Ticket::class]);
         $this->update(Table::ELEMENTS, ['type' => LegacyTicketType::class], ['type' => TicketType::class]);
@@ -60,15 +68,15 @@ class m240921_000000_events3 extends Migration
 
         // Rename tables and make any schema changes for events data
         if (!$this->db->tableExists('{{%events_event_types}}')) {
-            $this->renameTable('{{%events_eventtypes}}', '{{%events_event_types}}');
+            $this->_renameTable('{{%events_eventtypes}}', '{{%events_event_types}}');
         }
 
         if (!$this->db->tableExists('{{%events_event_types_sites}}')) {
-            $this->renameTable('{{%events_eventtypes_sites}}', '{{%events_event_types_sites}}');
+            $this->_renameTable('{{%events_eventtypes_sites}}', '{{%events_event_types_sites}}');
         }
 
         if (!$this->db->tableExists('{{%events_purchased_tickets}}')) {
-            $this->renameTable('{{%events_purchasedtickets}}', '{{%events_purchased_tickets}}');
+            $this->_renameTable('{{%events_purchasedtickets}}', '{{%events_purchased_tickets}}');
         }
 
         // Add new columns
@@ -105,6 +113,16 @@ class m240921_000000_events3 extends Migration
             $this->addColumn('{{%events_event_types}}', 'purchasedTicketTitleFormat', $this->string()->after('ticketSkuFormat'));
         }
 
+
+        if (!$this->db->columnExists('{{%events_event_types}}', 'taxCategoryId')) {
+            $this->addColumn('{{%events_event_types}}', 'taxCategoryId', $this->integer()->after('icsLocationFieldHandle'));
+            $this->addForeignKey(null, '{{%events_event_types}}', 'taxCategoryId', '{{%commerce_taxcategories}}', 'id', 'SET NULL', null);
+        }
+
+        if (!$this->db->columnExists('{{%events_event_types}}', 'shippingCategoryId')) {
+            $this->addColumn('{{%events_event_types}}', 'shippingCategoryId', $this->integer()->after('taxCategoryId'));
+            $this->addForeignKey(null, '{{%events_event_types}}', 'shippingCategoryId', '{{%commerce_shippingcategories}}', 'id', 'SET NULL', null);
+        }
 
         if (!$this->db->columnExists('{{%events_event_types_sites}}', 'template')) {
             $this->addColumn('{{%events_event_types_sites}}', 'template', $this->string(500)->after('uriFormat'));
@@ -323,6 +341,7 @@ class m240921_000000_events3 extends Migration
             ];
 
             $this->update('{{%events_event_types}}', $newAttributes, ['id' => $eventType['id']]);
+            $this->_updateCategories($eventType);
         }
 
         //
@@ -389,20 +408,41 @@ class m240921_000000_events3 extends Migration
             ->from('{{%events_legacy_tickets}}')
             ->all();
 
+        // Events 2 marked the tickets it deleted along with their event, and only brought those back with the event. Any
+        // others in the trash were removed on their own, so they shouldn't go back on sale.
+        $removedTicketIds = [];
+
+        if ($this->db->columnExists('{{%events_legacy_tickets}}', 'deletedWithEvent')) {
+            $trashedTickets = (new Query())
+                ->select(['tickets.id', 'tickets.deletedWithEvent'])
+                ->from(['tickets' => '{{%events_legacy_tickets}}'])
+                ->innerJoin(['elements' => Table::ELEMENTS], '[[elements.id]] = [[tickets.id]]')
+                ->where(['not', ['elements.dateDeleted' => null]])
+                ->pairs();
+
+            $removedTicketIds = array_keys(array_filter($trashedTickets, fn($deletedWithEvent) => !$deletedWithEvent));
+        }
+
         $updatedFieldLayouts = [];
 
         foreach ($legacyTickets as $legacyTicket) {
             $legacyTicketElement = LegacyTicket::find()
+                ->siteId(Craft::$app->getSites()->getPrimarySite()->id)
                 ->id($legacyTicket['id'])
+                ->trashed(null)
                 ->one();
 
             $legacyTicketTypeElement = LegacyTicketType::find()
+                ->siteId(Craft::$app->getSites()->getPrimarySite()->id)
                 ->id($legacyTicket['typeId'])
+                ->trashed(null)
                 ->one();
 
+            $isRemoved = in_array($legacyTicket['id'], $removedTicketIds);
             $ticketType = new TicketType();
 
             $ticketType->setAttributes([
+                'enabled' => !$isRemoved,
                 'title' => $legacyTicketTypeElement->title ?? 'Ticket Type ' . rand(),
                 'capacity' => $legacyTicket['quantity'],
                 'availableFrom' => $legacyTicket['availableFrom'],
@@ -470,6 +510,8 @@ class m240921_000000_events3 extends Migration
                 throw new Exception(Json::encode($ticketType->getErrors()));
             }
 
+            $this->_updateTranslations($ticketType, $legacyTicket);
+
             // Maintain a reference to the legacy ticket on the ticket type
             $this->update('{{%events_ticket_types}}', [
                 'legacyTicketId' => $legacyTicket['id'],
@@ -477,6 +519,14 @@ class m240921_000000_events3 extends Migration
             ], ['id' => $ticketType->id]);
 
             $this->update('{{%events_purchased_tickets}}', ['ticketTypeId' => $ticketType->id], ['legacyTicketId' => (string)$legacyTicket['id']]);
+
+            // Purchased tickets get their name and custom fields from their ticket type, and the trash is emptied after a
+            // while. If anyone bought a removed ticket, leave its ticket type in place, as it's disabled.
+            if ($isRemoved && !(new Query())->from('{{%events_purchased_tickets}}')->where(['legacyTicketId' => (string)$legacyTicket['id']])->exists()) {
+                if (!Craft::$app->getElements()->deleteElement($ticketType)) {
+                    throw new Exception("Unable to delete ticket type $ticketType->id, for a ticket that was removed in Events 2.");
+                }
+            }
         }
 
 
@@ -670,6 +720,38 @@ class m240921_000000_events3 extends Migration
         return $fieldLayout;
     }
 
+    /**
+     * Renames a table and gives its foreign keys new names. MySQL needs those to be unique in the whole database, so if the
+     * upgrade failed later on, Craft's backup couldn't create the old table again while this one still used them.
+     */
+    private function _renameTable(string $table, string $newName): void
+    {
+        if (!$this->db->getIsMysql()) {
+            $this->renameTable($table, $newName);
+
+            return;
+        }
+
+        $foreignKeys = $this->db->getSchema()->getTableForeignKeys($table, true);
+
+        foreach ($foreignKeys as $foreignKey) {
+            $this->dropForeignKey($foreignKey->name, $table);
+        }
+
+        $this->renameTable($table, $newName);
+
+        // These were already in place, so there's no need for MySQL to check every row again
+        $this->db->createCommand()->checkIntegrity(false)->execute();
+
+        try {
+            foreach ($foreignKeys as $foreignKey) {
+                $this->addForeignKey(null, $newName, $foreignKey->columnNames, $foreignKey->foreignTableName, $foreignKey->foreignColumnNames, $foreignKey->onDelete, $foreignKey->onUpdate);
+            }
+        } finally {
+            $this->db->createCommand()->checkIntegrity(true)->execute();
+        }
+    }
+
     private function getTicketTypeFieldLayout(): FieldLayout
     {
         $fieldLayout = new FieldLayout([
@@ -713,10 +795,89 @@ class m240921_000000_events3 extends Migration
         }
     }
 
+    /**
+     * Saving a new ticket type copies its primary site content to the event's other sites. Replace the title and any
+     * translatable fields there with what the legacy ticket and type had on each site.
+     */
+    private function _updateTranslations(TicketType $ticketType, array $legacyTicket): void
+    {
+        $siteTicketTypes = TicketType::find()
+            ->id($ticketType->id)
+            ->siteId(['not', $ticketType->siteId])
+            ->status(null)
+            ->all();
+
+        foreach ($siteTicketTypes as $siteTicketType) {
+            $legacyElements = array_filter([
+                LegacyTicket::find()->id($legacyTicket['id'])->siteId($siteTicketType->siteId)->trashed(null)->one(),
+                LegacyTicketType::find()->id($legacyTicket['typeId'])->siteId($siteTicketType->siteId)->trashed(null)->one(),
+            ]);
+
+            if (!$legacyElements) {
+                continue;
+            }
+
+            $oldContent = [$siteTicketType->title, $siteTicketType->getSerializedFieldValues()];
+            $siteTicketType->title = end($legacyElements)->title ?? $siteTicketType->title;
+
+            foreach ($siteTicketType->getFieldLayout()?->getCustomFields() ?? [] as $field) {
+                // Matrix entries belong to their ticket, and have their own rules for which sites they're on
+                if ($field instanceof Matrix || !$field->getIsTranslatable($siteTicketType)) {
+                    continue;
+                }
+
+                $value = null;
+
+                foreach ($legacyElements as $legacyElement) {
+                    if ($legacyElement->getFieldLayout()?->getFieldByHandle($field->handle)) {
+                        $value ??= $legacyElement->getFieldValue($field->handle);
+                    }
+                }
+
+                $siteTicketType->setFieldValue($field->handle, $value);
+            }
+
+            // Events 2 already had this content, so don't let validation stop the upgrade
+            if ([$siteTicketType->title, $siteTicketType->getSerializedFieldValues()] !== $oldContent) {
+                if (!Craft::$app->getElements()->saveElement($siteTicketType, false, false)) {
+                    throw new Exception(Json::encode($siteTicketType->getErrors()));
+                }
+            }
+        }
+    }
+
     private function _dropAllIndexesOnTable(string $tableName): void
     {
         foreach ($this->db->getSchema()->findIndexes($tableName) as $indexName => $index) {
             $this->dropIndex($indexName, $tableName);
+        }
+    }
+
+    /**
+     * Tax and shipping categories were set on each legacy ticket type, and are now set once for the whole event type. Keep the
+     * one its tickets used. If they used different ones, only an admin can say which is right, so leave the store's default.
+     */
+    private function _updateCategories(array $eventType): void
+    {
+        foreach (['taxCategoryId' => 'tax', 'shippingCategoryId' => 'shipping'] as $column => $label) {
+            $categoryIds = (new Query())
+                ->select(["ticketTypes.$column"])
+                ->distinct()
+                ->from(['tickets' => '{{%events_legacy_tickets}}'])
+                ->innerJoin(['elements' => Table::ELEMENTS], '[[elements.id]] = [[tickets.id]]')
+                ->innerJoin(['ticketTypes' => '{{%events_legacy_ticket_types}}'], '[[ticketTypes.id]] = [[tickets.typeId]]')
+                ->innerJoin(['events' => '{{%events_events}}'], '[[events.id]] = [[tickets.eventId]]')
+                ->where(['events.typeId' => $eventType['id'], 'elements.dateDeleted' => null])
+                ->column();
+
+            if (count($categoryIds) === 1) {
+                $this->update('{{%events_event_types}}', [$column => $categoryIds[0]], ['id' => $eventType['id']]);
+            } elseif ($categoryIds) {
+                $message = "The tickets for the “{$eventType['name']}” event type used different $label categories in Events 2 (past and disabled events count too). Event types can only have one, so they now use the store’s default $label category. Check the event type’s settings before selling tickets.";
+
+                echo "    > $message\n";
+                Craft::warning($message, __METHOD__);
+            }
         }
     }
 }

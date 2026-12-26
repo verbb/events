@@ -118,6 +118,7 @@ try {
     $link = parse_url(Html::decode($match[1] ?? ''));
     parse_str($link['query'] ?? '', $query);
     $check(str_ends_with($link['path'] ?? '', '/events/purchased-tickets') && ($query['search'] ?? null) === (string)$order, 'The warning links to the order’s purchased tickets: ' . json_encode($match[1] ?? null));
+    $check(($query['source'] ?? null) === '*', 'The warning searches all purchased tickets, not the source that was open last: ' . json_encode($match[1] ?? null));
     // MySQL's full-text index only sees committed rows, so check the keywords Craft's search matches instead
     $keywords = (new Query())->select(['keywords'])->from(Table::SEARCHINDEX)->where(['elementId' => PurchasedTicket::find()->orderId($order->id)->status(null)->ids(), 'attribute' => 'order'])->column();
     $check($keywords !== [] && !array_filter($keywords, static fn($words) => trim($words) !== mb_strtolower((string)$order)), 'Purchased tickets are found by their order’s reference: ' . json_encode($keywords));

@@ -166,6 +166,18 @@ final class TicketPurchasableStoreSync
     }
 
     /**
+     * Brings an event's tickets in line with their ticket types' prices, for tickets created while a price was changing.
+     */
+    public static function syncEventTicketPrices(int $eventId): void
+    {
+        if (!Commerce::getInstance()) {
+            return;
+        }
+
+        self::_syncStalePrices(self::_stalePricesQuery()->andWhere(['tickets.eventId' => $eventId])->all(), true);
+    }
+
+    /**
      * Brings every ticket's store rows in line with its ticket type's price, for sites whose rows went stale before
      * ticket type saves kept them in step. Returns the corrected ticket IDs by store ID, and leaves queueing their
      * catalog pricing to the caller.
@@ -176,19 +188,7 @@ final class TicketPurchasableStoreSync
             return [];
         }
 
-        // Only the stale rows. Both columns are decimal(14,4), so the comparison is exact.
-        $rows = (new Query())
-            ->select(['stores.purchasableId', 'stores.storeId', 'stores.basePrice', 'ticketTypes.price'])
-            ->from(['stores' => PurchasableStoreRecord::tableName()])
-            ->innerJoin(['tickets' => '{{%events_tickets}}'], '[[tickets.id]] = [[stores.purchasableId]]')
-            ->innerJoin(['ticketTypes' => '{{%events_ticket_types}}'], '[[ticketTypes.id]] = [[tickets.typeId]]')
-            ->where(['or',
-                ['stores.basePrice' => null],
-                ['not', ['stores.basePrice' => new Expression('COALESCE([[ticketTypes.price]], 0)')]],
-            ])
-            ->all();
-
-        return self::_syncStalePrices($rows, false);
+        return self::_syncStalePrices(self::_stalePricesQuery()->all(), false);
     }
 
     /**
@@ -316,6 +316,20 @@ final class TicketPurchasableStoreSync
             ->one();
 
         return $ticketData ?: null;
+    }
+
+    private static function _stalePricesQuery(): Query
+    {
+        // Only the stale rows. Both columns are decimal(14,4), so the comparison is exact.
+        return (new Query())
+            ->select(['stores.purchasableId', 'stores.storeId', 'stores.basePrice', 'ticketTypes.price'])
+            ->from(['stores' => PurchasableStoreRecord::tableName()])
+            ->innerJoin(['tickets' => '{{%events_tickets}}'], '[[tickets.id]] = [[stores.purchasableId]]')
+            ->innerJoin(['ticketTypes' => '{{%events_ticket_types}}'], '[[ticketTypes.id]] = [[tickets.typeId]]')
+            ->where(['or',
+                ['stores.basePrice' => null],
+                ['not', ['stores.basePrice' => new Expression('COALESCE([[ticketTypes.price]], 0)')]],
+            ]);
     }
 
     private static function _syncStalePrices(array $rows, bool $queueCatalogPricing): array

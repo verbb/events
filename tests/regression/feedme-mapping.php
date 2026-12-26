@@ -8,7 +8,8 @@ use verbb\events\elements\TicketType;
 
 // The Feed Me mapping screen for Events renders while ticket types exist, and only offers what an Events 3 import can
 // save. Event dates live on sessions and tickets are generated from sessions and ticket types, so the Events 2 fields
-// (Start Date, End Date, All Day, Ticket Type, Price, Quantity) aren't offered. Needs Feed Me installed.
+// (Start Date, End Date, All Day, Ticket Type, Price, Quantity) aren't offered. A feed saved without an event type still
+// renders there and in the Feeds index, which shows every feed's event type. Needs Feed Me installed.
 
 $appPath = getenv('VERBB_TEST_APP');
 $database = getenv('VERBB_TEST_DISPOSABLE_DATABASE');
@@ -80,5 +81,24 @@ foreach (['startDate', 'endDate', 'allDay', 'ticket-typeId', 'ticket-price', 'ti
 }
 
 $check(str_contains($html, 'fieldUnique[title]'), 'Title can still be used as a unique identifier.');
+
+// Feed Me's Feeds index includes the column template for every feed, so one that fails takes the whole list with it.
+$column = static fn(FeedModel $feed): string => trim($app->view->renderTemplate($element->getColumnTemplate(), ['feed' => $feed, 'elementType' => $feed->elementType]));
+$check($column($feed) === $type->name, 'The Feeds index shows the feed’s event type.');
+
+// Feed Me stores the default “None” as a blank string. The other cases are a feed with nothing stored for Events and one
+// whose event type has since been deleted.
+foreach (['“None”' => [Event::class => ''], 'nothing stored' => [], 'a deleted event type' => [Event::class => '999999']] as $label => $elementGroup) {
+    $feed->elementGroup = $elementGroup;
+
+    try {
+        $check($column($feed) === '', "The Feeds index shows no event type for a feed with $label.");
+        $html = $app->view->renderTemplate($element->getMappingTemplate(), ['feed' => $feed, 'feedData' => $feedData]);
+    } catch (Throwable $e) {
+        throw new RuntimeException("The Feeds index and mapping screen render for a feed with $label: " . $e->getMessage());
+    }
+
+    $check(str_contains($html, 'fieldMapping[title]'), "The mapping screen offers the standard fields for a feed with $label.");
+}
 
 echo "Passed $checks Feed Me mapping checks on PHP " . PHP_VERSION . ".\n";

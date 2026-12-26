@@ -129,4 +129,31 @@ $expect($series(Daily::class, ['repeatCount' => 7], '2027-03-13 22:00', '2027-03
     '2027-03-27 22:00 – 2027-03-28 03:00',
 ], 'A daily series every seven days keeps its end time.');
 
+// A daily start in the spring-forward gap keeps its length too, whether its end would fall before, at or after the new start.
+$expect($series(Daily::class, [], '2027-03-12 02:30', '2027-03-12 03:00', 4), [
+    '2027-03-12 02:30 – 2027-03-12 03:00',
+    '2027-03-13 02:30 – 2027-03-13 03:00',
+    '2027-03-14 03:30 – 2027-03-14 04:00',
+    '2027-03-15 02:30 – 2027-03-15 03:00',
+], 'A daily start in the spring-forward gap doesn’t end before it starts.');
+
+$expect($series(Daily::class, [], '2027-03-12 02:00', '2027-03-12 03:00', 4), [
+    '2027-03-12 02:00 – 2027-03-12 03:00',
+    '2027-03-13 02:00 – 2027-03-13 03:00',
+    '2027-03-14 03:00 – 2027-03-14 04:00',
+    '2027-03-15 02:00 – 2027-03-15 03:00',
+], 'A daily start in the spring-forward gap doesn’t end when it starts.');
+
+$expect($series(Daily::class, ['repeatCount' => 2], '2027-03-12 02:00', '2027-03-12 05:00', 3), [
+    '2027-03-12 02:00 – 2027-03-12 05:00',
+    '2027-03-14 03:00 – 2027-03-14 06:00',
+    '2027-03-16 02:00 – 2027-03-16 05:00',
+], 'A daily start in the spring-forward gap isn’t shortened.');
+
+// Daily and Weekly agree when only the end is in the gap, and in the hour that repeats in the fall.
+foreach ([['2027-03-13 23:00', '2027-03-14 02:30'], ['2027-03-07 01:00', '2027-03-07 02:30'], ['2027-10-31 01:30', '2027-10-31 02:30']] as [$start, $end]) {
+    $day = strtolower((new DateTime($start))->format('l'));
+    $expect($series(Daily::class, ['repeatCount' => 7], $start, $end, 3), $series(Weekly::class, ['repeatDays' => [$day]], $start, $end, 3), "Daily every seven days matches Weekly from $start.");
+}
+
 echo "Recurrence daylight saving checks passed: $checks\n";

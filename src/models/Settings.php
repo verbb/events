@@ -30,6 +30,23 @@ class Settings extends Model
     public string $pdfPaperOrientation = 'portrait';
 
 
+    // Public Methods
+    // =========================================================================
+
+    public function toArray(array $fields = [], array $expand = [], $recursive = true): array
+    {
+        $settings = parent::toArray($fields, $expand, $recursive);
+
+        // Craft leaves empty arrays out of project config, which would bring the default statuses back on the next request.
+        // A blank string is kept, and loads as an empty list.
+        if (($settings['releaseCapacityOrderStatusHandles'] ?? null) === []) {
+            $settings['releaseCapacityOrderStatusHandles'] = '';
+        }
+
+        return $settings;
+    }
+
+
     // Protected Methods
     // =========================================================================
 

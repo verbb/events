@@ -1,6 +1,6 @@
 # Interfaces & Types
 
-Each element type Events adds has a GraphQL interface, which every query on the [Queries](docs:graphql/queries) page returns. Along with the fields below, each interface has [Craft’s element fields](https://craftcms.com/docs/5.x/development/graphql.html#interfaces), such as `id`, `uid`, `title`, `slug`, `url`, `enabled`, `status`, `dateCreated` and `dateUpdated`.
+Each element type Events adds has a GraphQL interface, which every query on the [Queries](docs:graphql/queries) page returns. Along with the fields below, each interface has [Craft’s element fields](https://craftcms.com/docs/5.x/development/graphql.html#interfaces), such as `id`, `uid`, `title`, `slug`, `uri`, `enabled`, `status`, `dateCreated` and `dateUpdated`.
 
 Events also creates a concrete type for each event type, named after the event type’s handle, such as `conference_Event`, `conference_Session`, `conference_TicketType`, `conference_Ticket` and `conference_PurchasedTicket`. These types add the custom fields from the event type’s field layouts. A purchased ticket’s type adds the fields from the ticket type field layout, such as attendee details copied from line item options. Request custom fields with an inline fragment on the concrete type.
 
@@ -94,6 +94,14 @@ The event’s enabled ticket types, in the order they appear on the event.
 **Type:** `[TicketInterface]`
 
 The event’s enabled tickets, one for each combination of session and ticket type.
+:::
+
+::: reference
+### `url`
+
+**Type:** `String`
+
+The full URL of the event’s page. This is `null` when its event type has no URLs on the site.
 :::
 
 This example fetches an event with its sessions and the tickets a customer can buy.

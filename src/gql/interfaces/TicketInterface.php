@@ -1,7 +1,6 @@
 <?php
 namespace verbb\events\gql\interfaces;
 
-use verbb\events\elements\Ticket;
 use verbb\events\gql\types\generators\TicketGenerator;
 
 use Craft;
@@ -32,9 +31,7 @@ class TicketInterface extends Element
             'name' => static::getName(),
             'fields' => self::class . '::getFieldDefinitions',
             'description' => 'This is the interface implemented by all tickets.',
-            'resolveType' => function(Ticket $value) {
-                return $value->getGqlTypeName();
-            },
+            'resolveType' => self::class . '::resolveElementTypeName',
         ]));
 
         TicketGenerator::generateTypes();

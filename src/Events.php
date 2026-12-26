@@ -21,6 +21,7 @@ use verbb\events\gql\queries\TicketQuery;
 use verbb\events\helpers\ProjectConfigData;
 use verbb\events\helpers\ElementIndexPermissions;
 use verbb\events\helpers\GqlRelations;
+use verbb\events\helpers\NestedElementPermissions;
 use verbb\events\helpers\TicketTypePermissions;
 use verbb\events\helpers\TicketCapacity;
 use verbb\events\helpers\TicketLineItems;
@@ -304,6 +305,11 @@ class Events extends Plugin
 
             $eventTypePermissions = [];
 
+            // Say what else these need on the versions of Craft that ask for it
+            $requiresOwner = NestedElementPermissions::requiresOwner();
+            $sessionsInfo = $requiresOwner ? Craft::t('events', 'Creating, editing and deleting sessions of existing events also needs “Edit events”.') : null;
+            $ticketTypesInfo = $requiresOwner ? Craft::t('events', 'Creating, editing and deleting ticket types of existing events also needs “Edit events”.') : null;
+
             foreach ($eventTypes as $eventType) {
                 $suffix = ':' . $eventType->uid;
 
@@ -321,6 +327,7 @@ class Events extends Plugin
                         ],
                         "events-viewSessions$suffix" => [
                             'label' => Craft::t('events', 'View sessions'),
+                            'info' => $sessionsInfo,
                             'nested' => [
                                 "events-createSessions$suffix" => [
                                     'label' => Craft::t('events', 'Create sessions'),
@@ -335,6 +342,7 @@ class Events extends Plugin
                         ],
                         "events-viewTicketTypes$suffix" => [
                             'label' => Craft::t('events', 'View ticket types'),
+                            'info' => $ticketTypesInfo,
                             'nested' => [
                                 "events-createTicketTypes$suffix" => [
                                     'label' => Craft::t('events', 'Create ticket types'),
@@ -411,6 +419,7 @@ class Events extends Plugin
         }
 
         Event::on(Queue::class, Queue::EVENT_BEFORE_EXEC, $clearCounts);
+        Event::on(Queue::class, Queue::EVENT_AFTER_ERROR, [$this->getEventTicketUpdates(), 'onJobError']);
 
         // Exclude legacy ticket elements from the order editor purchasable picker, and tickets whose
         // event/session/type is missing, trashed, disabled, or not enabled for the order site.
@@ -492,6 +501,10 @@ class Events extends Plugin
         // Cancel purchased tickets when a completed order is deleted.
         Event::on(Order::class, Order::EVENT_BEFORE_DELETE, [$this->getPurchasedTickets(), 'onBeforeDeleteOrder']);
         Event::on(Order::class, Order::EVENT_AFTER_DELETE, [$this->getPurchasedTickets(), 'onAfterDeleteOrder']);
+
+        // Update the search indexes of purchased tickets when their order's reference changes.
+        Event::on(Order::class, Order::EVENT_BEFORE_SAVE, [$this->getPurchasedTickets(), 'onBeforeSaveOrder']);
+        Event::on(Order::class, Order::EVENT_AFTER_SAVE, [$this->getPurchasedTickets(), 'onAfterSaveOrder']);
 
         // Ensure Commerce is installed
         Event::on(Plugins::class, Plugins::EVENT_BEFORE_INSTALL_PLUGIN, function(PluginEvent $event) {

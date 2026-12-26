@@ -10,8 +10,10 @@ use craft\db\Query;
 use craft\db\Table;
 use craft\elements\Address;
 use craft\elements\db\ElementQueryInterface;
+use craft\fields\data\JsonData;
 
 use yii\base\Component;
+use yii\base\Model;
 
 use DateTime;
 use DateTimeZone;
@@ -117,16 +119,28 @@ class Ics extends Component
         // All Day sessions are exported as dates, in the system time zone their titles use. The end date is exclusive in
         // ICS, so it's the day after the session's last day. An event is all-day when every session its dates come from
         // is, and its dates already run from the first session's start to the last one's end.
-        $allDay = $element instanceof Session ? $element->allDay : $this->_isAllDayEvent($element);
+        $allDay = $element instanceof Session && $element->allDay;
+        $allDayEnd = null;
+        $systemTimeZone = new DateTimeZone(TimeZones::system());
+
+        if ($element instanceof Event) {
+            $sessions = $this->_getEventSessions($element);
+            $allDayEnd = (clone $sessions)->andWhere(['sessions.allDay' => true])->max('[[sessions.endDate]]');
+            $allDay = $allDayEnd && !$sessions->andWhere(['or', ['sessions.allDay' => false], ['sessions.allDay' => null]])->exists();
+        }
 
         if ($allDay) {
-            $systemTimeZone = new DateTimeZone(TimeZones::system());
             $dateTimeZone = $startDate->getTimezone();
             $firstDay = (clone $element->startDate)->setTimezone($systemTimeZone)->format('Y-m-d');
             $lastDay = max($firstDay, (clone $element->endDate)->setTimezone($systemTimeZone)->format('Y-m-d'));
 
             $startDate = new DateTime($firstDay, $dateTimeZone);
             $endDate = (new DateTime($lastDay, $dateTimeZone))->modify('+1 day');
+        } elseif ($allDayEnd) {
+            // The event has timed sessions too. An all-day session is stored as ending at the start of its last day, so
+            // make sure the event covers that day.
+            $lastDayEnd = (new DateTime($allDayEnd, new DateTimeZone('UTC')))->setTimezone($systemTimeZone)->modify('tomorrow');
+            $endDate = max($endDate, $lastDayEnd->setTimezone($endDate->getTimezone()));
         }
 
         $icsEvent = (new CalendarEvent())
@@ -166,9 +180,9 @@ class Ics extends Component
     // Private Methods
     // =========================================================================
 
-    private function _isAllDayEvent(Event $event): bool
+    private function _getEventSessions(Event $event): Query
     {
-        // The sessions `EventQuery` takes the event's dates from: enabled and not trashed
+        // The sessions `EventQuery` takes the event's dates from: enabled, not trashed and not a session's own draft
         $sessions = (new Query())
             ->from(['sessions' => '{{%events_sessions}}'])
             ->innerJoin(['elements' => Table::ELEMENTS], '[[elements.id]] = [[sessions.id]]')
@@ -176,13 +190,19 @@ class Ics extends Component
                 'sessions.primaryOwnerId' => $event->id,
                 'elements.enabled' => true,
                 'elements.dateDeleted' => null,
+                'elements.draftId' => null,
             ]);
 
-        return (clone $sessions)->exists() && !(clone $sessions)->andWhere(['or', ['sessions.allDay' => false], ['sessions.allDay' => null]])->exists();
+        return $sessions;
     }
 
     private function _getFieldText(mixed $value): string
     {
+        // JSON field data is always iterable, even when it holds a single value
+        if ($value instanceof JsonData) {
+            $value = $value->getValue();
+        }
+
         // Relation and Addresses fields hold element queries (or eager-loaded collections), which would otherwise
         // export their class name, so use the related elements' text instead
         if ($value instanceof ElementQueryInterface) {
@@ -207,6 +227,11 @@ class Ics extends Component
 
         // Rich text field data (such as CKEditor's) is HTML markup that's also iterable by content chunk, so use it whole
         if ($value instanceof Markup) {
+            return trim((string)$value);
+        }
+
+        // Models are iterable by property, so one that prints as text (such as a map field's address) is used as that text
+        if ($value instanceof Model && $value instanceof Stringable) {
             return trim((string)$value);
         }
 

@@ -54,7 +54,8 @@ class SessionsField extends BaseNativeField
         Craft::$app->getView()->registerDeltaName($this->attribute());
 
         return $element->getSessionManager()->getIndexHtml($element, [
-            'canCreate' => $element->canCreateSessions(),
+            // A session added to a revision would never reach the event
+            'canCreate' => !$element->getIsRevision() && $element->canCreateSessions(),
             'allowedViewModes' => [ElementIndexViewMode::Table],
             'sortable' => false,
             'fieldLayouts' => [$element->getType()->getSessionFieldLayout()],

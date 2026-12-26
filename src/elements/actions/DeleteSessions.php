@@ -7,9 +7,11 @@ use verbb\events\models\OccurrenceRange;
 
 use Craft;
 use craft\base\ElementAction;
+use craft\db\Table;
 use craft\elements\actions\DeleteActionInterface;
 use craft\elements\db\ElementQueryInterface;
 use craft\helpers\ArrayHelper;
+use craft\helpers\Db;
 
 use DateTime;
 
@@ -145,6 +147,7 @@ class DeleteSessions extends ElementAction implements DeleteActionInterface
         $elementsService = Craft::$app->getElements();
         $user = Craft::$app->getUser()->getIdentity();
         $deletedCount = 0;
+        $deleteOwnership = [];
         $error = null;
 
         foreach ($sessions as $session) {
@@ -152,6 +155,19 @@ class DeleteSessions extends ElementAction implements DeleteActionInterface
                 !$elementsService->canView($session, $user) ||
                 !$elementsService->canDelete($session, $user)
             ) {
+                continue;
+            }
+
+            // An event draft shares the live event's sessions, so only take the session out of the draft, as Craft's own
+            // Delete action does. Applying the draft then deletes it.
+            if (!$this->hard && $session->getOwnerId() !== $session->getPrimaryOwnerId()) {
+                if ($session->validatePurchasedTickets()) {
+                    $deleteOwnership[$session->getOwnerId()][$session->id] = $session;
+                    $deletedCount++;
+                } else {
+                    $error ??= $session->getFirstError('id');
+                }
+
                 continue;
             }
 
@@ -163,7 +179,20 @@ class DeleteSessions extends ElementAction implements DeleteActionInterface
             }
         }
 
-        if ($deletedCount !== count($sessions)) {
+        foreach ($deleteOwnership as $ownerId => $removedSessions) {
+            Db::delete(Table::ELEMENTS_OWNERS, [
+                'elementId' => array_keys($removedSessions),
+                'ownerId' => $ownerId,
+            ]);
+
+            // The panel lists its rows from a cached query, which only saving or deleting an element would clear
+            foreach ($removedSessions as $session) {
+                $elementsService->invalidateCachesForElement($session);
+            }
+        }
+
+        // No sessions to delete isn't a success either, such as when they aren't on the site that was asked for
+        if (!$sessions || $deletedCount !== count($sessions)) {
             if ($error !== null) {
                 $this->setMessage($error);
             } elseif ($deletedCount === 0) {

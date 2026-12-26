@@ -11,6 +11,7 @@ use verbb\events\helpers\Gql;
 use Craft;
 use craft\elements\conditions\ElementCondition;
 use craft\fields\BaseRelationField;
+use craft\helpers\Db;
 use craft\models\GqlSchema;
 use craft\elements\ElementCollection;
 
@@ -63,6 +64,18 @@ class Events extends BaseRelationField
             'args' => EventArguments::getArguments(),
             'resolve' => EventResolver::class . '::resolve',
         ];
+    }
+
+    public function getEagerLoadingGqlConditions(): ?array
+    {
+        $eventTypeUids = Gql::extractAllowedEntitiesFromSchema()['eventsEventTypes'] ?? [];
+
+        if (!$eventTypeUids) {
+            return null;
+        }
+
+        // This isn't `typeId`, as that would replace the `type` argument
+        return ['schemaTypeId' => array_values(Db::idsByUids('{{%events_event_types}}', $eventTypeUids))];
     }
 
 

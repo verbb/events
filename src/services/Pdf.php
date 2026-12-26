@@ -5,6 +5,7 @@ use verbb\events\Events;
 use verbb\events\elements\Ticket;
 use verbb\events\events\PdfEvent;
 use verbb\events\events\PdfRenderOptionsEvent;
+use verbb\events\helpers\TimeZones;
 use verbb\events\models\Settings;
 
 use Craft;
@@ -24,6 +25,8 @@ use yii\base\Exception;
 
 use Throwable;
 
+use Twig\Extension\CoreExtension;
+
 class Pdf extends Component
 {
     // Constants
@@ -40,6 +43,11 @@ class Pdf extends Component
     public function getPdfUrl(Order $order, LineItem $lineItem = null, ?string $option = null): string
     {
         $currentSite = Craft::$app->getSites()->getCurrentSite();
+
+        // Tickets moved to another order before Events 3.5 still have the old order's line item, so link to the whole order
+        if ($lineItem && $lineItem->orderId !== $order->id) {
+            $lineItem = null;
+        }
 
         return UrlHelper::actionUrl('events/downloads/pdf', array_filter([
             'number' => $order->number ?? null,
@@ -97,7 +105,7 @@ class Pdf extends Component
         }
 
         try {
-            $html = $view->renderTemplate($event->template, $variables);
+            $html = $this->_renderTemplate($event->template, $variables);
         } catch (Throwable $e) {
             // Twig errors aren't `yii\base\Exception`s, so catch everything to log the error and render the fallback.
             // Set the pdf html to the render error.
@@ -183,5 +191,34 @@ class Pdf extends Component
         $this->trigger(self::EVENT_AFTER_RENDER_PDF, $event);
 
         return $event->pdf;
+    }
+
+
+    // Private Methods
+    // =========================================================================
+
+    private function _renderTemplate(string $template, array $variables): string
+    {
+        // Render dates in the system time zone rather than the signed-in user's preferred one. Craft uses that for control
+        // panel requests, which also run the queue that sends order emails.
+        $view = Craft::$app->getView();
+        $formatter = Craft::$app->getFormatter();
+        $twig = $view->getTwig()->getExtension(CoreExtension::class);
+        $appTimeZone = Craft::$app->getTimeZone();
+        $formatterTimeZone = $formatter->timeZone;
+        $twigTimeZone = $twig->getTimezone();
+        $systemTimeZone = TimeZones::system();
+
+        try {
+            Craft::$app->setTimeZone($systemTimeZone);
+            $formatter->timeZone = $systemTimeZone;
+            $twig->setTimezone($systemTimeZone);
+
+            return $view->renderTemplate($template, $variables);
+        } finally {
+            Craft::$app->setTimeZone($appTimeZone);
+            $formatter->timeZone = $formatterTimeZone;
+            $twig->setTimezone($twigTimeZone);
+        }
     }
 }

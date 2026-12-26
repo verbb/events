@@ -11,6 +11,10 @@ if (typeof Craft.Events === 'undefined') {
     Craft.Events = {};
 }
 
+// Craft renders these with different input types on desktop and mobile. The hidden inputs are their locale and time zone.
+const dateInputSelector = '.datewrapper input:not([type="hidden"])';
+const timeInputSelector = '.timewrapper input:not([type="hidden"])';
+
 Craft.Events.SessionEdit = Garnish.Base.extend({
     init: function(id) {
         // Target the entire slide-out pane (we can't edit sessions in the traditional sense outside)
@@ -18,25 +22,23 @@ Craft.Events.SessionEdit = Garnish.Base.extend({
         this.$container = this.$pane.parents('form');
 
         this.$startDate = this.$container.find('[data-attribute="start-date"]');
-        this.$startDateInput = this.$startDate.find('.datewrapper input[type="text"]');
-        this.$startTimeInput = this.$startDate.find('.timewrapper input[type="text"]');
-        this.$startDateOffsetInput = this.$container.find('[name*="[occurrenceRange][startDateOffset]"]');
+        this.$startDateInput = this.$startDate.find(dateInputSelector);
+        this.$startTimeInput = this.$startDate.find(timeInputSelector);
+        this.$startDateOffsetInput = this.$container.find('[id$="occurrence-range-start-date-offset"]');
 
         this.$endDate = this.$container.find('[data-attribute="end-date"]');
-        this.$endDateInput = this.$endDate.find('.datewrapper input[type="text"]');
-        this.$endTimeInput = this.$endDate.find('.timewrapper input[type="text"]');
-        this.$endDateOffsetInput = this.$container.find('[name*="[occurrenceRange][endDateOffset]"]');
+        this.$endDateInput = this.$endDate.find(dateInputSelector);
+        this.$endTimeInput = this.$endDate.find(timeInputSelector);
+        this.$endDateOffsetInput = this.$container.find('[id$="occurrence-range-end-date-offset"]');
 
         this.$frequency = this.$container.find('[data-attribute="frequency-data-type"] select');
         this.frequency = this.$frequency.length ? this.$frequency.val() : null;
 
         this.$occurrenceType = this.$container.find('.occurrence-range-field input');
         this.$occurrenceTypeStartDate = this.$container.find('[data-attribute="occurrence-range-start-date"]');
-        this.$occurrenceTypeStartDateInput = this.$occurrenceTypeStartDate.find('.datewrapper input[type="text"]');
+        this.$occurrenceTypeStartDateInput = this.$occurrenceTypeStartDate.find(dateInputSelector);
         this.$occurrenceTypeEndDate = this.$container.find('[data-attribute="occurrence-range-end-date"]');
-        this.$occurrenceTypeEndDateInput = this.$occurrenceTypeEndDate.find('.datewrapper input[type="text"]');
-
-        this.$allDay = this.$container.find('[data-attribute="allDay"] .lightswitch');
+        this.$occurrenceTypeEndDateInput = this.$occurrenceTypeEndDate.find(dateInputSelector);
 
         // Session capacity: same pattern as event capacity (auto = readOnly so empty value still posts)
         this.$sessionCapacityField = this.$container.find('[data-attribute="session-capacity"]');
@@ -59,20 +61,14 @@ Craft.Events.SessionEdit = Garnish.Base.extend({
         }
 
         // Store the current dates in case we modify them to determine a diff
-        this.currentStartDate = this.getDate(this.$startDate);
-        this.currentStartTime = this.getTime(this.$startDate);
-        this.currentEndDate = this.getDate(this.$endDate);
-        this.currentEndTime = this.getTime(this.$endDate);
-
-        this.addListener(this.$allDay, 'change', 'checkAllDay');
+        this.currentStartDate = this.getSavedDate(this.$startDate, 'data-saved-start-date');
+        this.currentEndDate = this.getSavedDate(this.$endDate, 'data-saved-end-date');
 
         // Week "Repeat On" values must include the current day
         this.addListener(this.$startDateInput, 'change', 'updateWeekRepeatOptions');
-        this.addListener(this.$startTimeInput, 'change', 'updateWeekRepeatOptions');
 
         // Month "Repeat On" dates are dynamic
         this.addListener(this.$startDateInput, 'change', 'updateMonthRepeatOptions');
-        this.addListener(this.$startTimeInput, 'change', 'updateMonthRepeatOptions');
 
         // When editing an occurence, we should update the tooltip with the proposed changes
         this.addListener(this.$startDateInput, 'change', 'updateOccurenceHint');
@@ -96,7 +92,6 @@ Craft.Events.SessionEdit = Garnish.Base.extend({
         this.$startDateInput.trigger('change');
         this.$endDateInput.trigger('change');
         this.$occurrenceType.trigger('change');
-        this.$allDay.trigger('change');
     },
 
     toggleSessionCapacityEdit(e) {
@@ -130,7 +125,11 @@ Craft.Events.SessionEdit = Garnish.Base.extend({
         let startDate = this.getDate(this.$startDate);
         let endDate = this.getDate(this.$endDate);
 
+        // Without both dates there's nothing to move the other occurrences by, even if they were changed before one was cleared
         if (!startDate || !endDate) {
+            this.$startDateOffsetInput.val(0);
+            this.$endDateOffsetInput.val(0);
+
             return;
         }
 
@@ -149,6 +148,10 @@ Craft.Events.SessionEdit = Garnish.Base.extend({
         } else {
             this.$container.find('.apply-changes--custom').addClass('hidden');
         }
+
+        // Which fields aren't copied only matters when changing several occurrences
+        const occurrenceType = this.$container.find('.occurrence-range-field input:checked').val();
+        this.$container.find('.occurrence-range-notice').toggleClass('hidden', occurrenceType === 'single');
     },
 
     updateOccurenceHint(e) {
@@ -163,6 +166,9 @@ Craft.Events.SessionEdit = Garnish.Base.extend({
         let endDate = this.getDate(this.$endDate);
 
         if (!startDate || !endDate) {
+            $hint.addClass('hidden');
+            $hint.find('.hint-text').text('');
+
             return;
         }
 
@@ -324,7 +330,7 @@ Craft.Events.SessionEdit = Garnish.Base.extend({
     getWallClockDifference(from, to) {
         // A session without a date yet has nothing to compare
         if (!from || !to) {
-            return to - from;
+            return 0;
         }
 
         // Compare the dates and times as shown, ignoring any daylight saving change between them
@@ -333,44 +339,49 @@ Craft.Events.SessionEdit = Garnish.Base.extend({
         return wallClock(to) - wallClock(from);
     },
 
+    getSavedDate($el, attribute) {
+        const savedDate = this.$pane.attr(attribute);
+
+        // The form shows the saved date, unless a save was refused and the session's own page is shown again
+        if (savedDate === undefined) {
+            return this.getDate($el);
+        }
+
+        return savedDate ? new Date(savedDate) : null;
+    },
+
     getDate($el) {
         if (!$el || !$el.length) {
             return null;
         }
 
-        const $dateInput = $el.find('.datewrapper input[type="text"]');
-        const $timeInput = $el.find('.timewrapper input[type="text"]');
+        const $dateInput = $el.find(dateInputSelector);
+        const $timeInput = $el.find(timeInputSelector);
 
-        if (!$dateInput.length && $timeInput.length) {
-            return $timeInput.timepicker('getTime');
+        // Craft uses the browser's own inputs on mobile, without its date and time pickers
+        if ($dateInput.attr('type') === 'date') {
+            const value = $dateInput.val();
+
+            return value ? new Date(`${value}T${$timeInput.val() || '00:00'}`) : null;
         }
 
-        if ($dateInput.length && !$timeInput.length) {
-            return $dateInput.datepicker('getDate');
+        const date = $dateInput.length ? $dateInput.datepicker('getDate') : null;
+
+        if (!date || !$timeInput.length) {
+            return date;
         }
 
-        if ($dateInput.length && $timeInput.length) {
-            var date = $dateInput.datepicker('getDate');
-            var datetime = $timeInput.timepicker('getTime', date);
+        // The time picker can't read times in Canadian French, such as `10 h 00`
+        const [, hours, minutes] = $timeInput.val().match(/^(\d+)\s*h\s*(\d+)$/) || [];
 
-            return datetime;
+        if (hours) {
+            date.setHours(hours, minutes);
+
+            return date;
         }
 
-        return null;
-    },
-
-    getTime($el) {
-        if (!$el || !$el.length) {
-            return null;
-        }
-
-        const $timeInput = $el.find('.timewrapper input[type="text"]');
-
-        if ($timeInput.length) {
-            return $timeInput.val();
-        }
-
-        return null;
+        // Without a time, the session is saved at midnight
+        return $timeInput.timepicker('getTime', date) || date;
     },
 
     getDaySuffix(day) {
@@ -467,36 +478,6 @@ Craft.Events.SessionEdit = Garnish.Base.extend({
         }
 
         return parts.join('');
-    },
-
-    checkAllDay: function() {
-        if (this.$allDay.hasClass('on')) {
-            this.hideTime();
-        } else {
-            this.showTime();
-        }
-    },
-
-    hideTime: function() {
-        this.$startTimeInput.addClass('disabled');
-        this.$startTimeInput.prop('disabled', true);
-        this.currentStartTime = this.$startTimeInput.val();
-        this.$startTimeInput.val('12:00 AM');
-
-        this.$endTimeInput.addClass('disabled');
-        this.$endTimeInput.prop('disabled', true);
-        this.currentEndTime = this.$endTimeInput.val();
-        this.$endTimeInput.val('12:00 AM');
-    },
-
-    showTime: function() {
-        this.$startTimeInput.removeClass('disabled');
-        this.$startTimeInput.prop('disabled', false);
-        this.$startTimeInput.val(this.currentStartTime);
-        
-        this.$endTimeInput.removeClass('disabled');
-        this.$endTimeInput.prop('disabled', false);
-        this.$endTimeInput.val(this.currentEndTime);
     },
 });
 

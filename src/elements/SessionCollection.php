@@ -23,4 +23,15 @@ class SessionCollection extends ElementCollection
 
         return parent::make($items);
     }
+
+
+    // Properties
+    // =========================================================================
+
+    /**
+     * The event that returned this from `getSessions()`. Collections made from this one don't keep it.
+     *
+     * @internal
+     */
+    public ?Event $event = null;
 }

@@ -9,6 +9,8 @@ use verbb\events\elements\PurchasedTicket;
 use verbb\events\elements\Session;
 use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
+use verbb\events\fieldlayoutelements\SessionsField;
+use verbb\events\fieldlayoutelements\TicketTypesField;
 
 $appPath = getenv('VERBB_TEST_APP');
 $database = getenv('VERBB_TEST_DISPOSABLE_DATABASE');
@@ -90,6 +92,21 @@ try {
     $check($revision !== null && $revision->getIsRevision(), 'The revision exists.');
     $check(count($revision->getAllSessions()) === 3 && count($revision->getAllTicketTypes()) === 2, 'The revision’s own sessions and ticket types load: ' . json_encode([count($revision->getAllSessions()), count($revision->getAllTicketTypes())]));
     $check(!array_filter($revision->getAllSessions()->all(), static fn(Session $session) => !$session->getIsRevision()), 'The revision lists revision sessions, not the live ones.');
+
+    // Nothing can be added to a revision from its panels, as it would never reach the event. Craft only gives a panel's
+    // index what its “New” button needs when it can create elements.
+    $view = $app->getView();
+    $canCreate = static function($field, Event $owner) use ($view): bool {
+        $view->startJsBuffer();
+        $field->formHtml($owner);
+
+        return str_contains((string)$view->clearJsBuffer(), '"canCreate":true');
+    };
+
+    foreach (['Sessions' => new SessionsField(), 'Ticket Types' => new TicketTypesField()] as $name => $field) {
+        $check($canCreate($field, $canonical($event->id)), "The $name panel can add to the live event.");
+        $check(!$canCreate($field, $revision), "The $name panel can’t add to a revision.");
+    }
 
     // Then the content changes: title, ticket type capacity, a session's capacity, a new session, and a deleted session and ticket type.
     $event = $canonical($event->id);

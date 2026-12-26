@@ -1,8 +1,11 @@
 <?php
 namespace verbb\events\helpers;
 
+use verbb\events\elements\Event;
 use verbb\events\elements\PurchasedTicket;
+use verbb\events\elements\Session;
 use verbb\events\elements\Ticket;
+use verbb\events\elements\TicketType;
 
 use Craft;
 use craft\db\Query;
@@ -42,6 +45,7 @@ final class TicketDescriptions
                 ->where(['id' => array_map(fn(Ticket $ticket) => $ticket->id, $tickets)])
                 ->indexBy('id')
                 ->column();
+            $otherSiteTicketIds = self::_loadParentsFromOtherSites($tickets);
 
             foreach ($tickets as $ticket) {
                 // Leave tickets whose event, session or ticket type is gone as they are. Their title is a placeholder
@@ -54,12 +58,62 @@ final class TicketDescriptions
 
                 if (array_key_exists($ticket->id, $stored) && $stored[$ticket->id] !== $description) {
                     Db::update('{{%commerce_purchasables}}', ['description' => $description], ['id' => $ticket->id]);
-                    $changedTicketIds[] = $ticket->id;
+
+                    // The search index job loads tickets again on its own current site, where these have no event, and
+                    // would replace their keywords with a placeholder
+                    if (!in_array($ticket->id, $otherSiteTicketIds, true)) {
+                        $changedTicketIds[] = $ticket->id;
+                    }
                 }
             }
         }
 
         self::_updateSearchIndexes($changedTicketIds, $renamedEventIds);
+    }
+
+    /**
+     * Tickets load their event, session and ticket type from the current site, which is the primary site in the control
+     * panel and the queue. An event type might not be enabled for that site, so its tickets get theirs from the first
+     * site they're on instead. Returns the IDs of those tickets.
+     */
+    private static function _loadParentsFromOtherSites(array $tickets): array
+    {
+        $tickets = array_filter($tickets, fn(Ticket $ticket) => !$ticket->getEvent());
+
+        if (!$tickets) {
+            return [];
+        }
+
+        $parents = [];
+
+        foreach ([Event::class => 'eventId', Session::class => 'sessionId', TicketType::class => 'typeId'] as $class => $attribute) {
+            // Use one site order for every class, so a ticket's parents come from the same site
+            $parents[$class] = $class::find()
+                ->id(array_map(fn(Ticket $ticket) => $ticket->$attribute, $tickets))
+                ->siteId('*')
+                ->unique()
+                ->preferSites(Craft::$app->getSites()->getAllSiteIds())
+                ->status(null)
+                ->indexBy('id')
+                ->all();
+        }
+
+        $ticketIds = [];
+
+        foreach ($tickets as $ticket) {
+            $event = $parents[Event::class][$ticket->eventId] ?? null;
+            $session = $parents[Session::class][$ticket->sessionId] ?? null;
+            $type = $parents[TicketType::class][$ticket->typeId] ?? null;
+
+            if ($event && $session && $type) {
+                $ticket->setEvent($event);
+                $ticket->setSession($session);
+                $ticket->setType($type);
+                $ticketIds[] = $ticket->id;
+            }
+        }
+
+        return $ticketIds;
     }
 
     /**

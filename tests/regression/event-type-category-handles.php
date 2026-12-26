@@ -146,6 +146,12 @@ try {
     $apply($path, $config);
     $check($stored($type->uid) === [$tax->id, $shipping->id], 'Applying the current config restores the categories.');
 
+    // Events 2 config, which upgraded event types have until they're saved, has no categories, so the event type's own stay.
+    // It has no `enableVersioning` either, which can be a PHP warning.
+    @$apply($path, array_intersect_key($config, array_flip(['handle', 'siteSettings'])) + ['name' => $config['name'] . ' 5']);
+    $check($stored($type->uid) === [$tax->id, $shipping->id], 'Events 2 config keeps the event type’s categories: ' . json_encode($stored($type->uid)));
+    $apply($path, $config);
+
     // Shipping category handles are unique per store, so the primary store's category wins.
     if (count($stores) > 1) {
         $otherStore = null;

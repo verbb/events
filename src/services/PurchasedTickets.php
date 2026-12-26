@@ -15,12 +15,15 @@ use craft\commerce\elements\Order;
 use craft\commerce\events\OrderStatusEvent;
 use craft\commerce\events\RefundTransactionEvent;
 use craft\commerce\models\LineItem;
+use craft\commerce\models\Transaction;
 use craft\commerce\records\Transaction as TransactionRecord;
 use craft\db\Query;
 use craft\db\Table as CraftTable;
 use craft\events\ModelEvent;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
+use craft\helpers\Queue;
+use craft\queue\jobs\UpdateSearchIndex;
 
 use yii\base\Component;
 use yii\base\Event;
@@ -49,6 +52,7 @@ class PurchasedTickets extends Component
 
     private array $_counts = [];
     private array $_deletingOrderPurchasedTicketIds = [];
+    private array $_changedOrderReferences = [];
 
 
     // Public Methods
@@ -122,6 +126,32 @@ class PurchasedTickets extends Component
             ->innerJoin(['el' => CraftTable::ELEMENTS], '[[el.id]] = [[pt.id]]')
             ->where(['pt.sessionId' => $sessionId, 'el.dateDeleted' => null])
             ->count('*');
+    }
+
+    /**
+     * Returns the purchased tickets for each session in a recurring session's series, keyed by session ID and counted as
+     * `getPurchasedTicketElementCountForSession()` does. Sessions without any are left out.
+     *
+     * @internal
+     */
+    public function getPurchasedTicketElementCountsForSeries(Session $session): array
+    {
+        $sessionIds = Session::find()
+            ->groupUid($session->groupUid)
+            ->ownerId($session->getOwnerId())
+            ->siteId($session->siteId)
+            ->status(null)
+            ->drafts(null)
+            ->provisionalDrafts(null)
+            ->ids();
+
+        return array_map('intval', (new Query())
+            ->select(['pt.sessionId', 'total' => new Expression('COUNT(*)')])
+            ->from(['pt' => PurchasedTicketRecord::tableName()])
+            ->innerJoin(['el' => CraftTable::ELEMENTS], '[[el.id]] = [[pt.id]]')
+            ->where(['pt.sessionId' => $sessionIds, 'el.dateDeleted' => null])
+            ->groupBy(['pt.sessionId'])
+            ->pairs());
     }
 
     /**
@@ -357,7 +387,9 @@ class PurchasedTickets extends Component
 
     public function cancelForLineItem(LineItem $lineItem, ?int $qty = null, ?string $reason = null): int
     {
+        // Tickets moved to another order before Events 3.5 still have the old order's line item
         $query = PurchasedTicket::find()
+            ->orderId($lineItem->orderId)
             ->lineItemId($lineItem->id)
             ->reservationStatus(PurchasedTicket::RESERVATION_STATUS_ACTIVE)
             ->status(null)
@@ -492,6 +524,62 @@ class PurchasedTickets extends Component
         }
     }
 
+    /**
+     * Notes whether a completed order is about to get another reference, such as one edited in the control panel.
+     */
+    public function onBeforeSaveOrder(ModelEvent $event): void
+    {
+        /** @var Order $order */
+        $order = $event->sender;
+
+        if (!$order->isCompleted || !$order->id) {
+            return;
+        }
+
+        $reference = (new Query())
+            ->select(['reference'])
+            ->from('{{%commerce_orders}}')
+            ->where(['id' => $order->id])
+            ->scalar();
+
+        // The order can be saved again during its own save, once the new reference is stored. Only ever note a change here,
+        // so that second save doesn't clear it.
+        if ((string)$reference !== (string)$order->reference) {
+            $this->_changedOrderReferences[$order->id] = true;
+        }
+    }
+
+    /**
+     * Purchased tickets are indexed by their order's reference, so update their indexes when it changes. Craft's job only
+     * updates the index, so the purchased tickets aren't saved again. It loads all of its elements at once, so each job
+     * gets a limited number of them.
+     */
+    public function onAfterSaveOrder(ModelEvent $event): void
+    {
+        /** @var Order $order */
+        $order = $event->sender;
+        $changed = $this->_changedOrderReferences[$order->id] ?? false;
+        unset($this->_changedOrderReferences[$order->id]);
+
+        if (!$changed) {
+            return;
+        }
+
+        $ids = PurchasedTicket::find()
+            ->orderId($order->id)
+            ->siteId('*')
+            ->status(null)
+            ->ids();
+
+        foreach (array_chunk(array_values(array_unique($ids)), 500) as $chunk) {
+            Queue::push(new UpdateSearchIndex([
+                'elementType' => PurchasedTicket::class,
+                'elementId' => $chunk,
+                'fieldHandles' => [],
+            ]));
+        }
+    }
+
     public function onAfterRefundTransaction(RefundTransactionEvent $event): void
     {
         if (!Events::$plugin->getSettings()->cancelPurchasedTicketsOnRefund) {
@@ -541,6 +629,19 @@ class PurchasedTickets extends Component
                 // Use the refund in the order's currency, like the line item. `$event->amount` is in the payment
                 // currency, which differs when the customer paid in another currency.
                 $qty = (int)round($event->refundTransaction->amount / $unitPrice);
+
+                // Keep the tickets that are still paid for. Staff may have already cancelled the refunded ones, or the
+                // refund may only return an overpayment, after they removed a line item or lowered its quantity.
+                $unpaidQty = (int)round($this->_getUnpaidAmount($order) / $unitPrice);
+
+                // Count tickets that were moved to another order before Events 3.5 and still have this line item, as this
+                // order still paid for them. `cancelForLineItem()` never cancels those.
+                $activeQty = (int)PurchasedTicket::find()
+                    ->lineItemId($lineItem->id)
+                    ->reservationStatus(PurchasedTicket::RESERVATION_STATUS_ACTIVE)
+                    ->status(null)
+                    ->count();
+                $qty = min($qty, $activeQty - max(0, $lineItem->qty - $unpaidQty));
 
                 if ($qty > 0) {
                     $this->cancelForLineItem($lineItem, $qty, $reason);
@@ -593,18 +694,20 @@ class PurchasedTickets extends Component
                 $event->purchasedTicket->id !== $purchasedTicket->id ||
                 !$event->purchasedTicket->checkedIn
             ) {
+                // The edit page is shown from this same purchased ticket afterwards. Read its check-in again, as a handler
+                // may have saved it.
+                $this->_setCheckIn($purchasedTicket, PurchasedTicketRecord::findOne($purchasedTicket->id)?->getAttributes());
+
                 return false;
             }
 
-            $saved = Craft::$app->getDb()->transaction(function() use ($event) {
+            $row = null;
+            $saved = Craft::$app->getDb()->transaction(function() use ($event, &$row) {
                 $row = $this->_lockPurchasedTicket($event->purchasedTicket);
 
                 // The ticket may have been cancelled since the status check above. Its check-in isn't checked again, because
                 // the mutex rules out another check-in and a `beforeCheckIn` handler may have saved this one.
                 if (!$row || !$event->purchasedTicket->getIsActive()) {
-                    $event->purchasedTicket->checkedIn = false;
-                    $event->purchasedTicket->checkedInDate = null;
-
                     return false;
                 }
 
@@ -612,6 +715,10 @@ class PurchasedTickets extends Component
             });
 
             if (!$saved) {
+                // A handler may have replaced the purchased ticket with another copy of it
+                $this->_setCheckIn($purchasedTicket, $row);
+                $this->_setCheckIn($event->purchasedTicket, $row);
+
                 return false;
             }
 
@@ -648,14 +755,23 @@ class PurchasedTickets extends Component
             return false;
         }
 
-        $saved = Craft::$app->getDb()->transaction(function() use ($event) {
+        $row = null;
+        $saved = Craft::$app->getDb()->transaction(function() use ($event, &$row) {
             // Keeps a cancellation made since the ticket was loaded.
-            $this->_lockPurchasedTicket($event->purchasedTicket);
+            $row = $this->_lockPurchasedTicket($event->purchasedTicket);
 
             return Craft::$app->getElements()->saveElement($event->purchasedTicket, false);
         });
 
         if (!$saved) {
+            $purchasedTicket->checkedIn = $checkedIn;
+            $purchasedTicket->checkedInDate = $checkedInDate;
+
+            // Use the stored check-in if there is one, as it may have changed since the ticket was loaded
+            if ($row) {
+                $this->_setCheckIn($event->purchasedTicket, $row);
+            }
+
             return false;
         }
 
@@ -669,6 +785,20 @@ class PurchasedTickets extends Component
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Returns how much of the order's current total isn't paid, once its refunds are taken off. Commerce leaves refunds
+     * that are still processing out of its own balance, but they cancel tickets as successful ones do.
+     */
+    private function _getUnpaidAmount(Order $order): float
+    {
+        $processing = array_sum(array_map(
+            fn(Transaction $transaction) => $transaction->type === TransactionRecord::TYPE_REFUND && $transaction->status === TransactionRecord::STATUS_PROCESSING ? $transaction->amount : 0,
+            $order->getTransactions(),
+        ));
+
+        return max(0, $order->getOutstandingBalance() + $processing);
+    }
 
     private function _activePurchasedTicketElementsQuery(): Query
     {
@@ -686,6 +816,15 @@ class PurchasedTickets extends Component
         }
 
         return $query;
+    }
+
+    /**
+     * Sets a purchased ticket's check-in from its stored row, or clears it if there isn't one.
+     */
+    private function _setCheckIn(PurchasedTicket $purchasedTicket, ?array $row): void
+    {
+        $purchasedTicket->checkedIn = (bool)($row['checkedIn'] ?? false);
+        $purchasedTicket->checkedInDate = DateTimeHelper::toDateTime($row['checkedInDate'] ?? null) ?: null;
     }
 
     private function _purchasedSeatsCountQuery(array $conditions): Query

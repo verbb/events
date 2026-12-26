@@ -56,7 +56,7 @@ Rather than a standard URL, you can produce a QR code:
 ```
 
 ### Example Template
-Below we've prepared a ready-to-go template, complete with provided CSS to get you started quickly.
+Below we've prepared a ready-to-go template, complete with provided CSS to get you started quickly. If you write your own, check `ticket.session.allDay` before showing times. All-day sessions only have dates.
 
 ```twig
 <html>
@@ -198,11 +198,22 @@ Below we've prepared a ready-to-go template, complete with provided CSS to get y
             <span class="label">EVENT</span>
             <span id="title" class="value">{{ ticket.event.title }}</span>
 
-            <span class="label">DATE AND TIME</span>
-            <span class="value">{{ ticket.session.startDate | date("M j, Y \\a\\t g:i A") }}</span>
+            {# All-day sessions have no start and end times, so only show their dates. #}
+            {% if ticket.session.allDay %}
+                <span class="label">DATE</span>
+                <span class="value">{{ ticket.session.startDate | date("M j, Y") }}</span>
 
-            <span class="label">to</span>
-            <span class="value">{{ ticket.session.endDate | date("M j, Y \\a\\t g:i A") }}</span>
+                {% if ticket.session.startDate | date("Y-m-d") != ticket.session.endDate | date("Y-m-d") %}
+                    <span class="label">to</span>
+                    <span class="value">{{ ticket.session.endDate | date("M j, Y") }}</span>
+                {% endif %}
+            {% else %}
+                <span class="label">DATE AND TIME</span>
+                <span class="value">{{ ticket.session.startDate | date("M j, Y \\a\\t g:i A") }}</span>
+
+                <span class="label">to</span>
+                <span class="value">{{ ticket.session.endDate | date("M j, Y \\a\\t g:i A") }}</span>
+            {% endif %}
         </div>
 
         <div id="stub-info">

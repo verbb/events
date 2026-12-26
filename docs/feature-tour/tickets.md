@@ -28,6 +28,8 @@ The ticket’s title is also its description in Commerce, which is what carts, o
 
 A blank **Ticket SKU Format** gives each ticket a random SKU. If you set one, include something that differs between sessions, such as `{sessionId}`, and between ticket types, such as `{typeId}`. Otherwise several tickets share one SKU, and looking a ticket up by its SKU can find the wrong one. Saving an event type warns you when its format would give every session’s tickets the same SKU. It doesn’t change the SKUs of tickets that already exist.
 
+Either format can include custom fields from the ticket’s event, session or ticket type, such as `{event.region}`, `{session.room}` or `{type.tier}`. For a relation field, choose what to show, such as `{event.venue.one().title}`. Set those fields to required, so every ticket has a value for them. Tickets have no custom field values of their own, so a field’s handle by itself, such as `{room}`, doesn’t work.
+
 ## Purchased Ticket
 Once a Ticket has been added to a cart, and the user completes checkout, these tickets are converted to a [Purchased Ticket](docs:reference/purchased-ticket) which differentiate between a Ticket available for sale, and one that's been reserved.
 

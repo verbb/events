@@ -1,8 +1,13 @@
 <?php
 
+use craft\base\Model;
 use craft\elements\Address;
 use craft\elements\User;
 use craft\fieldlayoutelements\CustomField;
+use craft\fields\data\ColorData;
+use craft\fields\data\JsonData;
+use craft\fields\data\MultiOptionsFieldData;
+use craft\fields\data\OptionData;
 use craft\fields\PlainText;
 use craft\fields\Users;
 use craft\helpers\StringHelper;
@@ -123,6 +128,43 @@ try {
     };
     $text = (new ReflectionMethod($ics, '_getFieldText'))->invoke($ics, $richText);
     $check($text === '<p>Intro</p><div class="entry">Speaker</div><p>Outro</p>', 'Rich text with a nested entry exports its rendered HTML: ' . $text);
+
+    // Craft models are iterable by property. One that prints as text, such as a map field's address, exports that text.
+    $map = new class extends Model implements Stringable {
+        public ?float $lat = -37.81;
+        public array $raw = ['place_id' => 'ChIJxyz'];
+        public ?string $city = 'Springfield';
+
+        public function __toString(): string
+        {
+            return '1 Main St, Springfield VIC 3000';
+        }
+    };
+    $text = (new ReflectionMethod($ics, '_getFieldText'))->invoke($ics, $map);
+    $check($text === '1 Main St, Springfield VIC 3000', 'A map address exports its address, not its properties: ' . $text);
+    $text = (new ReflectionMethod($ics, '_getFieldText'))->invoke($ics, new ColorData('#ff0000'));
+    $check($text === '#ff0000', 'A colour exports its hex value: ' . $text);
+    $text = (new ReflectionMethod($ics, '_getFieldText'))->invoke($ics, [$map, $map]);
+    $check($text === '1 Main St, Springfield VIC 3000, 1 Main St, Springfield VIC 3000', 'A list of addresses exports each one: ' . $text);
+
+    // Values that are lists still export their items, including those that could also be printed.
+    $text = (new ReflectionMethod($ics, '_getFieldText'))->invoke($ics, new MultiOptionsFieldData([new OptionData('Stalls', 'stalls', true), new OptionData('Balcony', 'balcony', true)]));
+    $check($text === 'stalls, balcony', 'A multi-select field exports each option: ' . $text);
+    $text = (new ReflectionMethod($ics, '_getFieldText'))->invoke($ics, new JsonData(['Town Hall', 'Springfield']));
+    $check($text === 'Town Hall, Springfield', 'JSON data exports its values: ' . $text);
+
+    foreach ([['Town Hall', 'Town Hall'], [42, '42'], [true, '1'], [null, ''], [['name' => 'Town Hall', 'rooms' => ['A', 'B']], 'Town Hall, A, B']] as [$value, $expected]) {
+        try {
+            $text = (new ReflectionMethod($ics, '_getFieldText'))->invoke($ics, new JsonData($value));
+        } catch (Throwable $e) {
+            $text = $e::class;
+        }
+
+        $check($text === $expected, 'JSON data holding ' . json_encode($value) . " exports “{$expected}”, got “{$text}”.");
+    }
+
+    $text = (new ReflectionMethod($ics, '_getFieldText'))->invoke($ics, collect(['Town Hall', 'Springfield']));
+    $check($text === 'Town Hall, Springfield', 'A collection exports its items: ' . $text);
 } finally {
     if ($transaction->isActive) {
         $transaction->rollBack();

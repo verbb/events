@@ -36,6 +36,12 @@ class EventQuery extends ElementQuery
     public mixed $postDate = null;
     public mixed $expiryDate = null;
 
+    /**
+     * @internal The event types a GraphQL schema includes, for eager-loaded Events fields. This is separate from `typeId`
+     * so that the field's `type` and `typeId` arguments still apply.
+     */
+    public ?array $schemaTypeId = null;
+
     protected array $defaultOrderBy = ['events_events.postDate' => SORT_DESC, 'elements.id' => SORT_DESC];
 
 
@@ -150,6 +156,10 @@ class EventQuery extends ElementQuery
             $this->subQuery->andWhere(['events_events.typeId' => $this->typeId]);
         }
 
+        if (isset($this->schemaTypeId)) {
+            $this->subQuery->andWhere(['events_events.typeId' => $this->schemaTypeId]);
+        }
+
         if (isset($this->startDate)) {
             $this->subQuery->andWhere(Db::parseDateParam('sessions.startDate', $this->startDate));
         }
@@ -188,14 +198,11 @@ class EventQuery extends ElementQuery
         // correct slice of all events (e.g. 100 earliest vs 100 latest), not just re-sorting
         // the current page. Qualify column names for the joined sessions table.
         if (is_array($this->subQuery->orderBy)) {
-            $orderBy = $this->subQuery->orderBy;
+            $orderBy = [];
 
-            foreach (['startDate' => 'sessions.startDate', 'endDate' => 'sessions.endDate'] as $attr => $qualified) {
-                if (isset($orderBy[$attr])) {
-                    $dir = $orderBy[$attr];
-                    unset($orderBy[$attr]);
-                    $orderBy[$qualified] = $dir;
-                }
+            // Keep the columns in their order, as the first one decides which events are in the slice
+            foreach ($this->subQuery->orderBy as $column => $dir) {
+                $orderBy[in_array($column, ['startDate', 'endDate'], true) ? "sessions.$column" : $column] = $dir;
             }
 
             $this->subQuery->orderBy = $orderBy;
@@ -265,34 +272,80 @@ class EventQuery extends ElementQuery
     private function _sessionsAggregateQuery(): Query
     {
         // Subquery for sessions aggregation, to get around GROUP BY issues
-        return (new Query())
+        $query = (new Query())
+            ->from('{{%events_sessions}} events_sessions')
+            ->innerJoin('{{%elements}} elements', '[[elements.id]] = [[events_sessions.id]]')
+            ->where($this->_sessionCondition('elements'));
+
+        $eventId = 'events_sessions.primaryOwnerId';
+
+        if ($this->_canShareSessions()) {
+            $query->innerJoin(['sessionOwners' => Table::ELEMENTS_OWNERS], '[[sessionOwners.elementId]] = [[events_sessions.id]]');
+            $eventId = 'sessionOwners.ownerId';
+        }
+
+        return $query
             ->select([
-                'primaryOwnerId AS eventId',
+                "$eventId AS eventId",
                 'MIN([[startDate]]) AS startDate',
                 'MAX([[endDate]]) AS endDate',
             ])
-            ->from('{{%events_sessions}} events_sessions')
-            ->innerJoin('{{%elements}} elements', '[[elements.id]] = [[events_sessions.id]]')
-            ->where([
-                // Only count live and non-deleted session elements
-                'elements.enabled' => true,
-                'elements.dateDeleted' => null,
-            ])
-            ->groupBy('primaryOwnerId');
+            ->groupBy($eventId);
     }
 
     private function _sessionDateQuery(string $aggregate, string $column): Query
     {
-        // Matches `_sessionsAggregateQuery()` for one event, using the `primaryOwnerId` index.
-        return (new Query())
+        // Matches `_sessionsAggregateQuery()` for one event, using the index on the primary owner column.
+        $query = (new Query())
             ->select(new Expression("$aggregate([[sessionDates.$column]])"))
             ->from(['sessionDates' => '{{%events_sessions}}'])
             ->innerJoin(['sessionElements' => Table::ELEMENTS], '[[sessionElements.id]] = [[sessionDates.id]]')
-            ->where('[[sessionDates.primaryOwnerId]] = [[events_events.id]]')
+            ->where($this->_sessionCondition('sessionElements'));
+
+        if (!$this->_canShareSessions()) {
+            return $query->andWhere('[[sessionDates.primaryOwnerId]] = [[events_events.id]]');
+        }
+
+        // The primary owner is the event itself, its canonical event, or another revision of that. PostgreSQL has no index
+        // on `elements_owners.ownerId`, so look for sessions by those rather than by owner alone.
+        return $query
+            ->innerJoin(['sessionOwners' => Table::ELEMENTS_OWNERS], '[[sessionOwners.elementId]] = [[sessionDates.id]] AND [[sessionOwners.ownerId]] = [[events_events.id]]')
+            ->innerJoin(['primaryOwners' => Table::ELEMENTS], '[[primaryOwners.id]] = [[sessionDates.primaryOwnerId]]')
             ->andWhere([
-                'sessionElements.enabled' => true,
-                'sessionElements.dateDeleted' => null,
+                'or',
+                '[[primaryOwners.id]] = [[events_events.id]]',
+                '[[primaryOwners.id]] = [[elements.canonicalId]]',
+                '[[primaryOwners.canonicalId]] = [[elements.canonicalId]]',
             ]);
+    }
+
+    /**
+     * Returns whether this query can return events that share sessions they aren't the primary owner of.
+     *
+     * A draft shares the live event's sessions until they're edited in the draft. A revision shares an earlier revision's
+     * until they change. Their sessions are found through their owners, as `Event::getSessions()` does. A live event is
+     * the primary owner of all its sessions, so other queries skip that join.
+     */
+    private function _canShareSessions(): bool
+    {
+        return $this->drafts !== false || $this->revisions !== false;
+    }
+
+    /**
+     * Returns the condition for the sessions that count towards an event's dates. Sessions disabled for one site still count.
+     */
+    private function _sessionCondition(string $elements): array
+    {
+        // A session's own drafts share its event, so leave them out
+        $condition = ["$elements.enabled" => true, "$elements.draftId" => null];
+
+        // Only event revisions have session revisions
+        if ($this->revisions === false) {
+            return $condition + ["$elements.dateDeleted" => null, "$elements.revisionId" => null];
+        }
+
+        // Deleting a session deletes its revisions too, but event revisions still list them so they can be reverted to
+        return ['and', $condition, ['or', ["$elements.dateDeleted" => null], ['not', ["$elements.revisionId" => null]]]];
     }
 
     private function _referencesSessionDates(Query $query): bool

@@ -66,7 +66,7 @@ class EventTypesController extends Controller
         return $this->renderTemplate('events/event-types/_edit', $variables);
     }
 
-    public function actionSave(): void
+    public function actionSave(): ?Response
     {
         $currentUser = Craft::$app->getUser()->getIdentity();
 
@@ -148,15 +148,18 @@ class EventTypesController extends Controller
                 ]);
             }
 
-            $this->redirectToPostedUrl($eventType);
-        } else {
-            $this->setFailFlash(Craft::t('events', 'Couldn’t save event type.'));
+            // If this isn't returned, Craft renders the page for this request too, which uses up the messages
+            return $this->redirectToPostedUrl($eventType);
         }
+
+        $this->setFailFlash(Craft::t('events', 'Couldn’t save event type.'));
 
         // Send the eventType back to the template
         Craft::$app->getUrlManager()->setRouteParams([
             'eventType' => $eventType,
         ]);
+
+        return null;
     }
 
     public function actionDelete(): Response

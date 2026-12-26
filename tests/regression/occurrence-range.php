@@ -218,7 +218,35 @@ try {
 
     [$event, $first, $second, $third] = $series();
     $before = $timestamp($second->id);
+    $offersRanges = static fn(Session $session): bool => str_contains($session->getSidebarHtml(false), 'occurrenceRange[type]');
+    $check($offersRanges($load($first->id)), 'The live event must offer to change several occurrences.');
     $eventDraft = $app->drafts->createDraft($event, $user->id);
+    // The draft shares the live series, which can only be changed one occurrence at a time from there.
+    $shared = Session::find()->id($first->id)->ownerId($eventDraft->id)->siteId($siteId)->status(null)->one();
+    $check(isset($request($shared, 'save', $rangeParams('all'))['errors']['occurrenceRange.type']), 'A range must not be applied to a series an event draft shares.');
+    $check($timestamp($first->id) === $before - 86400 && $timestamp($second->id) === $before, 'A refused range must leave the live series alone.');
+    $check(!$offersRanges($shared), 'An event draft must not offer ranges for a series it shares, as they are always refused.');
+    $check(str_contains($shared->getSidebarHtml(false), 'To change several occurrences at once, edit the live event.'), 'A named event draft must point to the live event.');
+    // Autosaved edits are made on the live event's page, so they need to be saved or discarded first.
+    $autosaved = $app->drafts->createDraft($event, $user->id, provisional: true);
+    $autosavedShared = Session::find()->id($first->id)->ownerId($autosaved->id)->siteId($siteId)->status(null)->one();
+    $check(!$offersRanges($autosavedShared), 'Autosaved edits must not offer ranges for a series they share.');
+    $check(str_contains($autosavedShared->getSidebarHtml(false), 'save or discard your changes to this event first.'), 'Autosaved edits must say to save or discard the changes first.');
+    $app->elements->deleteElement($autosaved, true);
+    // A new event that hasn't been published owns its sessions, so ranges work.
+    $unpublished = new Event(['typeId' => $type->id, 'siteId' => $siteId, 'title' => 'Unpublished']);
+    $check($app->drafts->saveElementAsDraft($unpublished, $user->id), 'The unpublished event must save.');
+    $check($offersRanges($load($session($unpublished, StringHelper::UUID())->id)), 'An unpublished event must offer ranges for its sessions.');
+    // A series added in the draft belongs to it, so ranges work.
+    $ownGroup = StringHelper::UUID();
+    $ownFirst = $session($eventDraft, $ownGroup, 10);
+    $ownSecond = $session($eventDraft, $ownGroup, 11);
+    $check($offersRanges($load($ownFirst->id)), 'An event draft must offer ranges for a series of its own.');
+    $ownBefore = $timestamp($ownSecond->id);
+    $check(!isset($request($load($ownFirst->id), 'save', $rangeParams('all'))['errors']), 'A range must save for a series that was added in the event draft.');
+    $check($timestamp($ownSecond->id) === $ownBefore + 3600, 'A range must update a series that was added in the event draft.');
+    $app->elements->deleteElement($ownFirst, true);
+    $app->elements->deleteElement($ownSecond, true);
     // Exercise the derivative-owned state through Craft's element API.
     $sessionDraft = $app->elements->duplicateElement($first, ['canonicalId' => $first->id, 'primaryOwner' => $eventDraft, 'owner' => $eventDraft]);
     Db::delete(Table::ELEMENTS_OWNERS, ['elementId' => $first->id, 'ownerId' => $eventDraft->id]);

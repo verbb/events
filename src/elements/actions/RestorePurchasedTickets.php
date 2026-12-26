@@ -45,10 +45,16 @@ class RestorePurchasedTickets extends ElementAction
         }
 
         $restored = 0;
+        $failed = 0;
 
         foreach ($purchasedTickets as $purchasedTicket) {
+            // Ones that are already active are skipped, which isn't a failure
+            $wasCancelled = $purchasedTicket->getIsCancelled();
+
             if (Events::$plugin->getPurchasedTickets()->restorePurchasedTicket($purchasedTicket)) {
                 $restored++;
+            } elseif ($wasCancelled) {
+                $failed++;
             }
         }
 
@@ -56,6 +62,15 @@ class RestorePurchasedTickets extends ElementAction
             $this->setMessage(Craft::t('events', 'No purchased tickets were restored.'));
 
             return false;
+        }
+
+        if ($failed) {
+            $this->setMessage(Craft::t('events', '{count, plural, =1{# purchased ticket} other{# purchased tickets}} restored. {failed, plural, =1{# couldn’t be restored and is} other{# couldn’t be restored and are}} still cancelled.', [
+                'count' => $restored,
+                'failed' => $failed,
+            ]));
+
+            return true;
         }
 
         $this->setMessage(Craft::t('events', 'Purchased tickets restored.'));

@@ -10,6 +10,7 @@ use craft\helpers\Db;
 use craft\helpers\StringHelper;
 use craft\mail\Message;
 use verbb\events\Events;
+use verbb\events\controllers\DownloadsController;
 use verbb\events\elements\Event;
 use verbb\events\elements\PurchasedTicket;
 use verbb\events\elements\Session;
@@ -141,7 +142,8 @@ try {
     Db::update('{{%events_purchased_tickets}}', ['dateCreated' => Db::prepareDateForDb(new DateTime('2026-12-01 10:00:00'))], ['id' => $purchasedIds]);
     $checkPaging(static fn() => PurchasedTicket::find()->siteId($siteId)->status(null)->eventId($owner->id), 'Purchased tickets', $purchasedIds);
 
-    // One order's tickets ("Adult x2" and "Child x1", created in the same second) keep allocation (ID) order in the order PDF.
+    // One order's tickets ("Adult x2" and "Child x1") keep allocation (ID) order in the order PDF, including when allocating
+    // them ran into the next second.
     $adult = $ticket;
     $child = Ticket::find()->eventId($owner->id)->sessionId($adult->sessionId)->siteId($siteId)->status(null)->typeId(['not', $adult->typeId])->one();
     $check($child !== null, 'A second ticket type is required for the order.');
@@ -158,6 +160,7 @@ try {
     $orderTicketIds = array_map('intval', (new Query())->select('id')->from('{{%events_purchased_tickets}}')->where(['orderId' => $order->id])->orderBy(['id' => SORT_ASC])->column());
     $check(count($orderTicketIds) === 3, 'The order must allocate three tickets: ' . json_encode($orderTicketIds));
     Db::update('{{%events_purchased_tickets}}', ['dateCreated' => Db::prepareDateForDb(new DateTime('2026-12-01 11:00:00'))], ['id' => $orderTicketIds]);
+    Db::update('{{%events_purchased_tickets}}', ['dateCreated' => Db::prepareDateForDb(new DateTime('2026-12-01 11:00:01'))], ['id' => $orderTicketIds[2]]);
 
     // The order email attachment, as Commerce sends it.
     $settings = Events::$plugin->getSettings();
@@ -176,17 +179,19 @@ try {
         Events::$plugin->getTickets()->onBeforeSendEmail($mailEvent);
         Events::$plugin->getTickets()->onAfterSendEmail($mailEvent);
     } finally {
-        YiiEvent::off(Pdf::class, Pdf::EVENT_BEFORE_RENDER_PDF, $capture);
         $settings->attachPdfToEmails = $originalAttach;
     }
 
-    $check(is_array($pdfTickets), 'The order email must render the ticket PDF.');
-    $pdfIds = array_map(static fn(PurchasedTicket $purchased): int => (int)$purchased->id, $pdfTickets);
-    $check($pdfIds === $orderTicketIds, 'The order PDF must list tickets in allocation order: ' . json_encode([$pdfIds, $orderTicketIds]));
+    $ids = static fn(?array $purchased): array => array_map(static fn(PurchasedTicket $purchasedTicket): int => (int)$purchasedTicket->id, $purchased ?? []);
+    $check($pdfTickets !== null, 'The order email must render the ticket PDF.');
+    $check($ids($pdfTickets) === $orderTicketIds, 'The emailed order PDF must list tickets in allocation order: ' . json_encode([$ids($pdfTickets), $orderTicketIds]));
 
-    // The order download uses the same query.
-    $downloadIds = array_map('intval', PurchasedTicket::find()->orderId($order->id)->ids());
-    $check($downloadIds === $orderTicketIds, 'The order download must list tickets in allocation order: ' . json_encode($downloadIds));
+    // The order download.
+    $pdfTickets = null;
+    $app->request->setQueryParams(['number' => $order->number, 'format' => 'plain']);
+    (new DownloadsController('downloads', Events::$plugin))->runAction('pdf');
+    $check($ids($pdfTickets) === $orderTicketIds, 'The downloaded order PDF must list tickets in allocation order: ' . json_encode([$ids($pdfTickets), $orderTicketIds]));
+    YiiEvent::off(Pdf::class, Pdf::EVENT_BEFORE_RENDER_PDF, $capture);
 } finally {
     $transaction->rollBack();
 }

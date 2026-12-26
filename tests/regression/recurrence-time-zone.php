@@ -156,11 +156,46 @@ try {
         $startDateField->showTimeZone = true;
         $first = $create($event, $inUser($londonStart), $inUser($londonEnd), $weekly(['monday'], $after(20)), ['startDate' => $posted($londonStart), 'endDate' => $posted($londonEnd)]);
 
+        // Repeat days and the end date go with the start date as it was typed, even when that's another day for the editor or
+        // the system. Monday 08:00 in Tokyo is Sunday in Los Angeles, and Tuesday 18:00 in New York is Wednesday in Sydney.
+        $picked = [];
+        $until = static fn(string $date) => ['type' => 'until', 'date' => new DateTime($date, new DateTimeZone($app->getTimeZone()))];
+        $daily = static fn(array $end) => ['type' => 'daily', 'daily' => ['repeatCount' => 1, 'repeatEnd' => $end]];
+
+        foreach (['Asia/Tokyo' => [$systemTimeZone, '2027-01-04 08:00'], 'America/New_York' => [$userTimeZone, '2027-01-05 18:00']] as $timeZone => [$editor, $date]) {
+            $useTimeZone($editor);
+            $pickedStart = new DateTime($date, new DateTimeZone($timeZone));
+            $pickedEnd = (clone $pickedStart)->modify('+1 hour');
+            $inEditor = static fn(DateTime $date) => (clone $date)->setTimezone(new DateTimeZone($editor));
+
+            foreach ($timeZone === 'Asia/Tokyo' ? [
+                'days' => $weekly(['monday'], $after(4)),
+                'weekly' => $weekly(['monday', 'tuesday'], $until('2027-01-18')),
+                'daily' => $daily($until('2027-01-06')),
+            ] : [
+                'days' => $weekly(['tuesday', 'thursday'], $after(6)),
+                'weekly' => $weekly(['tuesday', 'thursday'], $until('2027-01-19')),
+                'daily' => $daily($until('2027-01-08')),
+            ] as $label => $frequencyData) {
+                $session = $create($event, $inEditor($pickedStart), $inEditor($pickedEnd), $frequencyData, ['startDate' => $posted($pickedStart), 'endDate' => $posted($pickedEnd)]);
+                $picked[$timeZone][$label] = implode(', ', array_map(static fn(array $row) => substr($row[0], 0, 3) . ' ' . substr($row[0], 12), $series($session, new DateTimeZone($timeZone))));
+            }
+        }
+
+        $useTimeZone($userTimeZone);
+
         // The picker starts on the editor's own time zone, so leaving it there isn't a choice
         $untouched = $create($event, $inUser($start), $inUser($end), $weekly(['tuesday'], $after(40)), ['startDate' => $posted($inUser($start)), 'endDate' => $posted($inUser($end))]);
     } finally {
         $startDateField->showTimeZone = false;
     }
+
+    $check($picked['Asia/Tokyo']['days'] === 'Mon 04 08:00, Mon 11 08:00, Mon 18 08:00, Mon 25 08:00', 'A chosen time zone a day ahead keeps its repeat day: ' . $picked['Asia/Tokyo']['days']);
+    $check($picked['Asia/Tokyo']['weekly'] === 'Mon 04 08:00, Tue 05 08:00, Mon 11 08:00, Tue 12 08:00, Mon 18 08:00', 'A weekly series in a time zone a day ahead stops on its end date: ' . $picked['Asia/Tokyo']['weekly']);
+    $check($picked['Asia/Tokyo']['daily'] === 'Mon 04 08:00, Tue 05 08:00, Wed 06 08:00', 'A daily series in a time zone a day ahead stops on its end date: ' . $picked['Asia/Tokyo']['daily']);
+    $check($picked['America/New_York']['days'] === 'Tue 05 18:00, Thu 07 18:00, Tue 12 18:00, Thu 14 18:00, Tue 19 18:00, Thu 21 18:00', 'A chosen time zone a day behind keeps its repeat days: ' . $picked['America/New_York']['days']);
+    $check($picked['America/New_York']['weekly'] === 'Tue 05 18:00, Thu 07 18:00, Tue 12 18:00, Thu 14 18:00, Tue 19 18:00', 'A weekly series in a time zone a day behind includes its end date: ' . $picked['America/New_York']['weekly']);
+    $check($picked['America/New_York']['daily'] === 'Tue 05 18:00, Wed 06 18:00, Thu 07 18:00, Fri 08 18:00', 'A daily series in a time zone a day behind includes its end date: ' . $picked['America/New_York']['daily']);
 
     $rows = $series($untouched, $inSystemTimeZone);
     $check(count($rows) === 40 && $distinct($rows, 0, 0, 3) === ['Mon'] && $distinct($rows, 0, 15, 5) === ['10:00'], 'An untouched time zone picker repeats in the system time zone: ' . json_encode([count($rows), $distinct($rows, 0, 0, 3), $distinct($rows, 0, 15, 5)]));

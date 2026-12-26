@@ -9,6 +9,7 @@ use Craft;
 use craft\base\ElementInterface;
 use craft\db\Table;
 use craft\elements\db\ElementQuery;
+use craft\elements\db\NestedElementQueryInterface;
 use craft\helpers\ArrayHelper;
 use craft\helpers\Db;
 
@@ -17,7 +18,7 @@ use yii\base\InvalidConfigException;
 use yii\db\Connection;
 use yii\db\Expression;
 
-class TicketTypeQuery extends ElementQuery
+class TicketTypeQuery extends ElementQuery implements NestedElementQueryInterface
 {
     // Traits
     // =========================================================================
@@ -30,10 +31,14 @@ class TicketTypeQuery extends ElementQuery
 
     public mixed $hasEvent = null;
     public mixed $primaryOwnerId = null;
+    public mixed $typeId = null;
     public mixed $price = null;
     public mixed $capacity = null;
     public mixed $ownerId = null;
     public mixed $eventId = null;
+    public mixed $fieldId = null;
+    public ?bool $allowOwnerDrafts = null;
+    public ?bool $allowOwnerRevisions = null;
 
     protected array $defaultOrderBy = ['elements_owners.sortOrder' => SORT_ASC, 'elements.id' => SORT_ASC];
 
@@ -46,6 +51,10 @@ class TicketTypeQuery extends ElementQuery
     public function __set($name, $value)
     {
         switch ($name) {
+            case 'field':
+                $this->field($value);
+
+                break;
             case 'event':
                 $this->event($value);
 
@@ -84,6 +93,7 @@ class TicketTypeQuery extends ElementQuery
         if ($value instanceof ElementInterface) {
             $this->ownerId = [$value->id];
             $this->_owner = $value;
+            $this->siteId = $value->siteId;
         } else {
             $this->ownerId = $value;
             $this->_owner = null;
@@ -96,6 +106,7 @@ class TicketTypeQuery extends ElementQuery
     {
         if ($value instanceof ElementInterface) {
             $this->primaryOwnerId = [$value->id];
+            $this->siteId = $value->siteId;
         } else {
             $this->primaryOwnerId = $value;
         }
@@ -124,6 +135,14 @@ class TicketTypeQuery extends ElementQuery
         return $this;
     }
 
+    // The ID of the event's type
+    public function typeId(mixed $value): static
+    {
+        $this->typeId = $value;
+
+        return $this;
+    }
+
     public function primaryOwnerId(mixed $value): static
     {
         $this->primaryOwnerId = $value;
@@ -135,6 +154,35 @@ class TicketTypeQuery extends ElementQuery
     {
         $this->ownerId = $value;
         $this->_owner = null;
+
+        return $this;
+    }
+
+    public function field(mixed $value): static
+    {
+        // Ticket types belong directly to events, never to a custom field.
+        $this->fieldId = $value === null ? null : false;
+
+        return $this;
+    }
+
+    public function fieldId(mixed $value): static
+    {
+        $this->fieldId = $value;
+
+        return $this;
+    }
+
+    public function allowOwnerDrafts(?bool $value = true): static
+    {
+        $this->allowOwnerDrafts = $value;
+
+        return $this;
+    }
+
+    public function allowOwnerRevisions(?bool $value = true): static
+    {
+        $this->allowOwnerRevisions = $value;
 
         return $this;
     }
@@ -170,6 +218,10 @@ class TicketTypeQuery extends ElementQuery
             return false;
         }
 
+        if ($this->fieldId !== null) {
+            return false;
+        }
+
         try {
             $this->primaryOwnerId = $this->_normalizeOwnerId($this->primaryOwnerId);
         } catch (InvalidArgumentException) {
@@ -182,8 +234,8 @@ class TicketTypeQuery extends ElementQuery
             throw new InvalidConfigException('Invalid ownerId param value');
         }
 
-        // An empty list of owners matches nothing, as in Craft's nested element queries.
-        if ($this->ownerId === [] || $this->primaryOwnerId === []) {
+        // An empty list of owners matches nothing, as in Craft's nested element queries. The same goes for event types.
+        if ($this->ownerId === [] || $this->primaryOwnerId === [] || $this->typeId === []) {
             return false;
         }
 
@@ -242,6 +294,18 @@ class TicketTypeQuery extends ElementQuery
             ->innerJoin(['elements_owners' => Table::ELEMENTS_OWNERS], $ownersCondition);
 
         $this->subQuery->innerJoin(['elements_owners' => Table::ELEMENTS_OWNERS], $ownersCondition);
+
+        if ($this->allowOwnerDrafts === false || $this->allowOwnerRevisions === false) {
+            $this->subQuery->innerJoin(['ticket_type_owners' => Table::ELEMENTS], '[[ticket_type_owners.id]] = [[elements_owners.ownerId]]');
+
+            if ($this->allowOwnerDrafts === false) {
+                $this->subQuery->andWhere(['ticket_type_owners.draftId' => null]);
+            }
+
+            if ($this->allowOwnerRevisions === false) {
+                $this->subQuery->andWhere(['ticket_type_owners.revisionId' => null]);
+            }
+        }
 
         // A negated owner matches by primary owner, like an unset owner, with the given owners excluded.
         if ($this->ownerId && $this->_isNegatedOwnerId($this->ownerId)) {
@@ -365,7 +429,8 @@ class TicketTypeQuery extends ElementQuery
         }
 
         if ($this->hasEvent instanceof EventQuery) {
-            $eventQuery = $this->hasEvent;
+            // Leave the caller's query as it was, so it can still be used to get the events
+            $eventQuery = clone $this->hasEvent;
         } elseif (is_array($this->hasEvent)) {
             $eventQuery = Event::find();
             $eventQuery = Craft::configure($eventQuery, EventQueryHelper::getEventCriteria($this->hasEvent));

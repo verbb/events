@@ -11,8 +11,10 @@ use verbb\events\elements\db\TicketQuery;
 use verbb\events\elements\db\TicketTypeQuery;
 use verbb\events\elements\traits\IntegerInputTrait;
 use verbb\events\elements\traits\PurchasedTicketTrait;
+use verbb\events\helpers\NestedElementPermissions;
 use verbb\events\helpers\ParentElements;
 use verbb\events\helpers\TicketDescriptions;
+use verbb\events\helpers\TicketPurchasableStoreSync;
 use verbb\events\models\EventTicketUpdate;
 use verbb\events\models\EventType;
 use verbb\events\records\Event as EventRecord;
@@ -22,6 +24,7 @@ use craft\base\Element;
 use craft\base\ElementInterface;
 use craft\db\Query;
 use craft\db\Table;
+use craft\elements\actions\Restore;
 use craft\elements\conditions\ElementConditionInterface;
 use craft\elements\db\EagerLoadPlan;
 use craft\elements\db\ElementQueryInterface;
@@ -213,12 +216,11 @@ class Event extends Element
 
     public static function prepElementQueryForTableAttribute(ElementQueryInterface $elementQuery, string $attribute): void
     {
+        // `andWith()` appends one plan per call; a single array argument becomes one invalid nested plan.
         if ($attribute === 'sessions') {
-            $elementQuery->andWith('sessions');
-        } elseif ($attribute === 'ticketTypes') {
-            $elementQuery->andWith('ticketTypes');
-        } elseif (in_array($attribute, ['eventCapacitySummary', 'purchasedSeats', 'remainingSeats'], true)) {
-            // `andWith()` appends one plan per call; a single array argument becomes one invalid nested plan.
+            // The event keeps what's loaded here as its full list, and Capacity and Remaining count disabled sessions too
+            $elementQuery->andWith(['sessions', ['status' => null]]);
+        } elseif (in_array($attribute, ['ticketTypes', 'eventCapacitySummary', 'purchasedSeats', 'remainingSeats'], true)) {
             // Include disabled ticket types, as the tickets (and these columns outside the index) do, so Capacity and
             // Remaining count the same ticket types.
             $elementQuery->andWith(['ticketTypes', ['status' => null]]);
@@ -311,6 +313,13 @@ class Event extends Element
         }
 
         return array_map(fn(EventType $eventType) => $eventType->getFieldLayout(), $eventTypes);
+    }
+
+    protected static function defineActions(string $source): array
+    {
+        return [
+            Restore::class,
+        ];
     }
 
     protected static function includeSetStatusAction(): bool
@@ -431,6 +440,7 @@ class Event extends Element
     private ?EventType $_eventType = null;
     private ?SessionCollection $_sessions = null;
     private bool $_sessionsMarkedDirty = false;
+    private bool $_ticketTypesMarkedDirty = false;
     private ?NestedElementManager $_sessionManager = null;
     private ?TicketTypeCollection $_ticketTypes = null;
     private ?NestedElementManager $_ticketTypeManager = null;
@@ -472,14 +482,26 @@ class Event extends Element
             unset($values['tickets']);
         }
 
-        if (isset($values['ticketTypes']) && $values['ticketTypes'] === '*') {
-            $this->setDirtyAttributes(['ticketTypes']);
-            unset($values['ticketTypes']);
+        // The Ticket Types panel posts the nested manager's name, which Craft checks before replacing a draft's order. Only
+        // record that name for it, as Craft copies `ticketTypes`, which leaves out disabled ones, onto listed events.
+        foreach (['ticketTypes' => ['ticketTypes', 'allTicketTypes'], 'allTicketTypes' => ['allTicketTypes']] as $attribute => $changed) {
+            if (($values[$attribute] ?? null) === '*') {
+                $this->setDirtyAttributes($changed);
+                $this->_ticketTypesMarkedDirty = true;
+                unset($values[$attribute]);
+            }
         }
 
-        $this->captureIntegerInputs($values, ['capacity']);
+        $values = $this->captureIntegerInputs($values, ['capacity']);
 
         parent::setAttributes($values, $safeOnly);
+    }
+
+    public function getOutdatedAttributes(): array
+    {
+        // Craft copies these from the live event when it merges recent changes into a draft. The nested managers merge sessions
+        // and ticket types themselves, keeping the draft's own, and tickets only belong to the live event.
+        return array_values(array_diff(parent::getOutdatedAttributes(), ['sessions', 'allSessions', 'tickets', 'ticketTypes', 'allTicketTypes']));
     }
 
     public function canView(User $user): bool
@@ -602,7 +624,7 @@ class Event extends Element
             return false;
         }
 
-        return $user->can("events-createSessions:{$eventType->uid}");
+        return $user->can("events-createSessions:{$eventType->uid}") && NestedElementPermissions::canChangeEvent($this, $user);
     }
 
     public function canViewTicketTypes(): bool
@@ -628,7 +650,7 @@ class Event extends Element
             return false;
         }
 
-        return $user->can("events-createTicketTypes:{$eventType->uid}");
+        return $user->can("events-createTicketTypes:{$eventType->uid}") && NestedElementPermissions::canChangeEvent($this, $user);
     }
 
     public function setScenario($value): void
@@ -669,7 +691,12 @@ class Event extends Element
             return $fieldLayout;
         }
 
-        $fieldLayout = $this->getType()->getFieldLayout();
+        try {
+            $fieldLayout = $this->getType()->getFieldLayout();
+        } catch (InvalidConfigException) {
+            // The event type was probably deleted, or it's the empty event Craft uses as a placeholder on cards
+            return null;
+        }
 
         if ($fieldLayout->id) {
             $this->fieldLayoutId = $fieldLayout->id;
@@ -710,9 +737,17 @@ class Event extends Element
         return $this->_eventType = $eventType;
     }
 
+    public function getRef(): ?string
+    {
+        // Lets reference tags use `typeHandle/slug`, or just the slug, which `EventQuery` finds events by
+        $type = $this->typeId ? Events::$plugin->getEventTypes()->getEventTypeById($this->typeId) : null;
+
+        return $type ? "$type->handle/$this->slug" : null;
+    }
+
     public function getIcsUrl(): string
     {
-        return UrlHelper::actionUrl('events/ics', ['eventId' => $this->id]);
+        return UrlHelper::actionUrl('events/ics', ['eventId' => $this->id, 'eventSite' => $this->getSite()->handle]);
     }
 
     public function getIcsEvent(): ?CalendarEvent
@@ -803,7 +838,10 @@ class Event extends Element
             });
         }
 
-        return $this->_sessions->filter(fn(Session $session) => $includeDisabled || ($session->getStatus() === self::STATUS_ENABLED));
+        $sessions = $this->_sessions->filter(fn(Session $session) => $includeDisabled || ($session->getStatus() === self::STATUS_ENABLED));
+        $sessions->event = $this;
+
+        return $sessions;
     }
 
     public function getAllSessions(): SessionCollection
@@ -820,6 +858,12 @@ class Event extends Element
             $this->_sessions = null;
 
             return;
+        }
+
+        // Craft shows a user their unsaved changes on element indexes by setting this to the draft's `sessions`. Those leave
+        // out disabled sessions, but this keeps the full list, so get that from the draft.
+        if ($this->hasProvisionalChanges && $sessions instanceof SessionCollection && $sessions->event?->isProvisionalDraft && $sessions->event->getCanonicalId() === $this->id) {
+            $sessions = $sessions->event->getSessions(true);
         }
 
         $this->_sessions = $sessions instanceof SessionCollection ? $sessions : SessionCollection::make($sessions);
@@ -876,6 +920,8 @@ class Event extends Element
 
     public function setTicketTypes(TicketTypeCollection|TicketTypeQuery|array $ticketTypes): void
     {
+        $this->_ticketTypesMarkedDirty = false;
+
         if ($ticketTypes instanceof TicketTypeQuery) {
             $this->_ticketTypes = null;
 
@@ -891,6 +937,7 @@ class Event extends Element
             $this->_ticketTypeManager = new NestedElementManager(TicketType::class, fn(Event $event) => self::createTicketTypeQuery($event), [
                 'attribute' => 'allTicketTypes', // TODO: can change this back to 'ticketTypes' once we have a nested element manager provider in core.
                 'propagationMethod' => PropagationMethod::All,
+                'valueGetter' => fn(Event $event) => $event->_getTicketTypesToSave(),
                 'valueSetter' => fn($ticketTypes) => $this->setTicketTypes($ticketTypes), // TODO: can change this back to 'ticketTypes' once we have a nested element manager provider in core.
             ]);
         }
@@ -1058,8 +1105,8 @@ class Event extends Element
         $html .= parent::getSidebarHtml($static);
 
         // Tickets only exist for the live event, so a draft of a published event shows the live event's ticket status,
-        // read-only. Ticket updates are applied from the live event. This is separate from `$static`, which Craft sets
-        // when the whole page is read-only and which the panel has never followed.
+        // read-only. Ticket updates are applied from the live event. A page that's read-only as a whole (`$static`) has
+        // no form for the buttons to submit, so it leaves them out, but still follows an update that's running.
         $event = $this;
         $readOnly = false;
 
@@ -1073,14 +1120,15 @@ class Event extends Element
         $ticketTypes = TicketType::find()->eventId($event->id)->siteId($siteId)->exists();
         $tickets = Ticket::find()->eventId($event->id)->exists();
 
-        if ((($sessions && $ticketTypes) || $tickets) && $event->getIsCanonical()) {
+        // An unpublished draft counts as canonical, but has no tickets to update, and the button would publish it
+        if ((($sessions && $ticketTypes) || $tickets) && $event->getIsCanonical() && !$event->getIsDraft()) {
             $ticketUpdatesService = Events::$plugin->getEventTicketUpdates();
             $status = $ticketUpdatesService->getEventStatusPayload($event);
             $statusUrl = $ticketUpdatesService->getStatusUrl((int)$event->id);
 
             $html .= Html::beginTag('fieldset', ['class' => 'field']) .
                 Html::tag('legend', Craft::t('events', 'Ticket Status'), ['class' => 'h6']) .
-                Html::tag('div', $event->_getTicketStatusWidgetHtml($status, $statusUrl, $readOnly)) .
+                Html::tag('div', $event->_getTicketStatusWidgetHtml($status, $statusUrl, $readOnly, !$readOnly && !$static)) .
                 Html::endTag('fieldset');
         }
 
@@ -1111,6 +1159,7 @@ class Event extends Element
 
         // Keep track of any processed tickets to assist with deletion
         $validTicketIds = Collection::make();
+        $createdTicketIds = [];
         $totalCombinations = max(1, $sessions->count() * $ticketTypes->count());
         $processedCombinations = 0;
 
@@ -1166,6 +1215,7 @@ class Event extends Element
                         if ($elementsService->saveElement($ticket)) {
                             $currentTickets->push($ticket);
                             $validTicketIds[] = $ticket->id;
+                            $createdTicketIds[] = $ticket->id;
                         }
                     }
                 }
@@ -1184,6 +1234,8 @@ class Event extends Element
                 }
             }
         }
+
+        $this->_syncNewTickets($createdTicketIds);
 
         // Delete tickets that are no longer valid
         if ($onProgress) {
@@ -1286,6 +1338,10 @@ class Event extends Element
             $record->expiryDate = $this->expiryDate;
             $record->typeId = $this->typeId;
 
+            // Tell Craft which columns changed, as it only tracks its own attributes. Without this, it can't merge a live
+            // event's changes into its drafts, and applying a draft puts the older values back.
+            $this->setDirtyAttributes(array_keys($record->getDirtyAttributes(['capacity', 'postDate', 'expiryDate', 'typeId'])));
+
             // Ticket updates store the cache key directly, outside Craft's change tracking, so an event loaded before
             // an update (such as a draft being applied) must not write its older key back.
             if ($record->getIsNewRecord()) {
@@ -1310,7 +1366,7 @@ class Event extends Element
     {
         // Draft autosaves leave existing sessions alone, so save them once when publishing a draft that changed them, even
         // if the page was reloaded since. Craft never reports an unpublished draft's attributes as modified.
-        if ($this->applyingDraft && ($this->getIsUnpublishedDraft() || $this->isAttributeModified('allSessions'))) {
+        if ($this->_isPublishingDraft() && ($this->getIsUnpublishedDraft() || $this->isAttributeModified('allSessions'))) {
             $this->setDirtyAttributes(['sessions', 'allSessions']);
         }
 
@@ -1318,6 +1374,7 @@ class Event extends Element
         $this->_sessionsMarkedDirty = false;
 
         $this->getTicketTypeManager()->maintainNestedElements($this, $isNew);
+        $this->_ticketTypesMarkedDirty = false;
 
         parent::afterPropagate($isNew);
 
@@ -1459,7 +1516,8 @@ class Event extends Element
         // Slug
         $fields[] = $this->slugFieldHtml($static);
 
-        $autoCapacity = $this->capacity === null || $this->capacity === '';
+        $capacity = $this->getIntegerForInput('capacity');
+        $autoCapacity = $capacity === null || $capacity === '';
 
         $fields[] = Cp::textFieldHtml([
             'attribute' => 'event-capacity',
@@ -1468,7 +1526,7 @@ class Event extends Element
             'instructions' => Craft::t('events', 'Optional shared capacity across the whole event. Leave as auto unless every session should draw from the same event-wide pool.'),
             'id' => 'event-capacity',
             'name' => 'capacity',
-            'value' => $this->capacity,
+            'value' => $capacity,
             'placeholder' => $autoCapacity ? Craft::t('events', 'auto') : '',
             'class' => $autoCapacity ? 'disabled' : '',
             'disabled' => $static,
@@ -1529,6 +1587,14 @@ class Event extends Element
             $type = $this->getType();
 
             return Html::encode($type->name);
+        }
+
+        if ($attribute === 'sessions' || $attribute === 'ticketTypes') {
+            // Includes disabled ones, as their chips show a status and the Capacity column counts them
+            $elements = $attribute === 'sessions' ? $this->getSessions(true) : $this->getTicketTypes(true);
+            $elementsService = Craft::$app->getElements();
+
+            return Cp::elementPreviewHtml($elements->filter(fn(ElementInterface $element) => $elementsService->canView($element))->all());
         }
 
         if ($attribute === 'eventCapacitySummary') {
@@ -1730,17 +1796,40 @@ class Event extends Element
         return $this->_ticketTypeRemainingSeats;
     }
 
+    /**
+     * Whether this draft is being saved to publish it. If that save is refused, Craft saves the draft again to keep the
+     * edits, with `applyingDraft` still set but the scenario changed to `essentials`.
+     */
+    private function _isPublishingDraft(): bool
+    {
+        return $this->applyingDraft && $this->getScenario() !== self::SCENARIO_ESSENTIALS;
+    }
+
     private function _getSessionsToSave(): SessionCollection|SessionQuery
     {
         // Nested sessions save themselves, so a draft autosave only has to write new sessions and their order.
         // Applying a draft or creating an event still saves them all, as their titles can use the event's.
-        if (!$this->_sessionsMarkedDirty || !$this->getIsDraft() || $this->applyingDraft) {
+        if (!$this->_sessionsMarkedDirty || !$this->getIsDraft() || $this->_isPublishingDraft()) {
             return $this->getAllSessions();
         }
 
         // Craft saves every element in a collection, and only new or moved elements in a query's cached result.
         $query = self::createSessionQuery($this)->status(null);
         $query->setCachedResult($this->getAllSessions()->values()->all());
+
+        return $query;
+    }
+
+    private function _getTicketTypesToSave(): TicketTypeCollection|TicketTypeQuery
+    {
+        // Nested ticket types save themselves, so a change in the panel only has to write new ticket types and their order.
+        // Saving a draft must not save the ones it shares with the live event. Craft needs them all when it publishes a new event.
+        if (!$this->_ticketTypesMarkedDirty || $this->propagateRequired) {
+            return $this->getAllTicketTypes();
+        }
+
+        $query = self::createTicketTypeQuery($this)->status(null);
+        $query->setCachedResult($this->getAllTicketTypes()->values()->all());
 
         return $query;
     }
@@ -1789,18 +1878,83 @@ class Event extends Element
     /**
      * The site used to find this event's sessions and ticket types when syncing tickets. That's the current site, as it
      * always has been, unless the event's type isn't enabled for it (for example, a type that's only on another site,
-     * while the control panel or the queue runs on the primary site). The event's own site is used then, as nothing would
-     * be found on the current site. Tickets themselves aren't localized, so they're always on the primary site.
+     * while the control panel or the queue runs on the primary site). Nothing would be found on the current site then, so
+     * the first site the event was saved for is used, whichever one it was loaded from. That's the one the queue loads.
+     * Otherwise, the control panel could compare one site's sessions with the ones the queue found on another. Tickets
+     * themselves aren't localized, so they're always on the primary site.
      */
     private function _getTicketSiteId(): int
     {
         $currentSiteId = (int)Craft::$app->getSites()->getCurrentSite()->id;
+        $siteIds = array_column($this->getSupportedSites(), 'siteId');
 
-        if (in_array($currentSiteId, array_column($this->getSupportedSites(), 'siteId'))) {
+        if (in_array($currentSiteId, $siteIds)) {
             return $currentSiteId;
         }
 
+        if (count($siteIds) > 1) {
+            $firstSiteId = (new Query())
+                ->select(['siteId'])
+                ->from([Table::ELEMENTS_SITES])
+                ->where(['elementId' => $this->id, 'siteId' => $siteIds])
+                ->orderBy(['id' => SORT_ASC])
+                ->scalar();
+
+            if ($firstSiteId) {
+                return (int)$firstSiteId;
+            }
+        }
+
         return (int)$this->siteId;
+    }
+
+    /**
+     * Brings new tickets' stored prices and names in line. They were given the event, sessions and ticket types as they
+     * were when the update started, and one that was saved since then only updated the tickets that existed at the time.
+     */
+    private function _syncNewTickets(array $createdTicketIds): void
+    {
+        // Every ticket's price, as this is quick and a wrong one would otherwise stay wrong
+        TicketPurchasableStoreSync::syncEventTicketPrices($this->id);
+
+        // Names take longer, so only check the tickets this update created, and any created since the last one that finished,
+        // which are from one that stopped partway. Calling this directly doesn't record an update, so there's nothing to go
+        // by when the event has none.
+        $ticketIds = $createdTicketIds;
+        $updates = (new Query())
+            ->from('{{%events_ticket_updates}}')
+            ->where(['eventId' => $this->id]);
+
+        if ((clone $updates)->exists()) {
+            $lastFinished = $updates->andWhere(['status' => EventTicketUpdate::STATUS_COMPLETE])->max('[[dateUpdated]]');
+            $ticketIds = array_values(array_unique([...$ticketIds, ...Ticket::find()
+                ->eventId($this->id)
+                ->status(null)
+                ->andWhere($lastFinished ? ['>=', 'elements.dateCreated', $lastFinished] : [])
+                ->ids()]));
+        }
+
+        if (!$ticketIds) {
+            return;
+        }
+
+        $storedTitle = (new Query())
+            ->select(['title'])
+            ->from(Table::ELEMENTS_SITES)
+            ->where(['elementId' => $this->id, 'siteId' => $this->siteId])
+            ->scalar();
+
+        $storedTitleFormat = (new Query())
+            ->select(['ticketTitleFormat'])
+            ->from('{{%events_event_types}}')
+            ->where(['id' => $this->typeId])
+            ->scalar();
+
+        if ($storedTitleFormat !== $this->getType()->ticketTitleFormat) {
+            Events::$plugin->getEventTypes()->refreshEventTypes();
+        }
+
+        TicketDescriptions::sync(['id' => $ticketIds], $storedTitle !== $this->title || array_diff($ticketIds, $createdTicketIds) ? [$this->id] : []);
     }
 
     private function _getTicketParentIds(): array
@@ -1836,7 +1990,7 @@ class Event extends Element
         return hash('sha256', Json::encode(array_merge(...$ids)));
     }
 
-    private function _getTicketStatusWidgetHtml(array $status, string $statusUrl, bool $readOnly = false): string
+    private function _getTicketStatusWidgetHtml(array $status, string $statusUrl, bool $readOnly, bool $canApply): string
     {
         $state = $status['state'] ?? EventTicketUpdate::STATUS_COMPLETE;
         $progress = round(($status['progress'] ?? 0) * 100);
@@ -1894,7 +2048,7 @@ class Event extends Element
                 'class' => 'events-ticket-status__message',
             ]);
 
-            if (!$readOnly) {
+            if ($canApply) {
                 $html .= Html::submitButton(Craft::t('events', 'Apply ticket updates'), [
                     'class' => 'formsubmit btn events-ticket-status__apply',
                     'data-redirect' => Craft::$app->getSecurity()->hashData('{cpEditUrl}'),
@@ -1908,7 +2062,7 @@ class Event extends Element
                 'class' => 'events-ticket-status__error',
             ]);
 
-            if (!$readOnly) {
+            if ($canApply) {
                 $html .= Html::submitButton(Craft::t('events', 'Retry ticket updates'), [
                     'class' => 'formsubmit btn events-ticket-status__apply',
                     'data-redirect' => Craft::$app->getSecurity()->hashData('{cpEditUrl}'),

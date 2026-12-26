@@ -1,7 +1,6 @@
 <?php
 namespace verbb\events\gql\interfaces;
 
-use verbb\events\elements\Session;
 use verbb\events\gql\types\generators\SessionGenerator;
 
 use Craft;
@@ -33,9 +32,7 @@ class SessionInterface extends Element
             'name' => static::getName(),
             'fields' => self::class . '::getFieldDefinitions',
             'description' => 'This is the interface implemented by all sessions.',
-            'resolveType' => function(Session $value) {
-                return $value->getGqlTypeName();
-            },
+            'resolveType' => self::class . '::resolveElementTypeName',
         ]));
 
         SessionGenerator::generateTypes();

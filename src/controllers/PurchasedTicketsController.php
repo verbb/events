@@ -141,11 +141,19 @@ class PurchasedTicketsController extends Controller
         // Update the relations, just in case
         if ($ticket = $purchasedTicket->getTicket()) {
             $purchasedTicket->eventId = $ticket->eventId;
+            $purchasedTicket->setEvent($ticket->getEvent());
             $purchasedTicket->sessionId = $ticket->sessionId;
-            $purchasedTicket->ticketTypeId = $ticket->typeId;
-        }
+            $purchasedTicket->setSession($ticket->getSession());
 
-        $purchasedTicket->setFieldValuesFromRequest('fields');
+            if ($purchasedTicket->ticketTypeId && $purchasedTicket->ticketTypeId !== $ticket->typeId) {
+                $this->_moveToTicketType($purchasedTicket, $ticket);
+            } else {
+                $purchasedTicket->ticketTypeId = $ticket->typeId;
+                $purchasedTicket->setFieldValuesFromRequest('fields');
+            }
+        } else {
+            $purchasedTicket->setFieldValuesFromRequest('fields');
+        }
 
         // Save it in a transaction, so a seat checked when enabling the purchased ticket stays locked until it's saved
         $transaction = Craft::$app->getDb()->beginTransaction();
@@ -334,6 +342,43 @@ class PurchasedTicketsController extends Controller
         }
 
         return $purchasedTicket;
+    }
+
+    /**
+     * Moves a purchased ticket to another ticket's type, along with the posted field values. The ticket type can belong to
+     * another event type, which has its own field layout. Values are stored by their place in the layout, so the ones for
+     * fields that both layouts have need to be set again for the new one.
+     */
+    private function _moveToTicketType(PurchasedTicket $purchasedTicket, Ticket $ticket): void
+    {
+        // The posted values are for the old layout's fields, so set them before it changes
+        $purchasedTicket->setFieldValuesFromRequest('fields');
+        $values = $purchasedTicket->getSerializedFieldValues();
+        $oldFields = [];
+
+        foreach ($purchasedTicket->getFieldLayout()?->getCustomFields() ?? [] as $field) {
+            $oldFields[$field->handle] = $field;
+        }
+
+        // Replace the loaded ticket type too, as it takes priority over the ID
+        $purchasedTicket->ticketTypeId = $ticket->typeId;
+        $purchasedTicket->setTicketType($ticket->getType());
+
+        foreach ($purchasedTicket->getFieldLayout()?->getCustomFields() ?? [] as $field) {
+            $oldField = $oldFields[$field->handle] ?? null;
+
+            if (!$oldField) {
+                // The form has the new layout's fields when it's posted again after a move that couldn't be saved
+                if (($value = $this->request->getBodyParam("fields.$field->handle")) !== null) {
+                    $purchasedTicket->setFieldValueFromRequest($field->handle, $value);
+                }
+            } elseif ($oldField::class !== $field::class) {
+                $purchasedTicket->setFieldValue($field->handle, null);
+            } elseif ($oldField->layoutElement->uid !== $field->layoutElement->uid && $field::dbType() !== null) {
+                // Fields without a column of their own, such as Matrix, keep their values elsewhere
+                $purchasedTicket->setFieldValue($field->handle, $values[$field->handle] ?? null);
+            }
+        }
     }
 
     private function _requireCanSave(PurchasedTicket $purchasedTicket): void

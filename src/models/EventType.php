@@ -93,6 +93,10 @@ class EventType extends Model implements FieldLayoutProviderInterface
         return [
             'handle' => Craft::t('app', 'Handle'),
             'name' => Craft::t('app', 'Name'),
+            'sessionTitleFormat' => Craft::t('events', 'Session Title Format'),
+            'ticketTitleFormat' => Craft::t('events', 'Ticket Title Format'),
+            'ticketSkuFormat' => Craft::t('events', 'Ticket SKU Format'),
+            'purchasedTicketTitleFormat' => Craft::t('events', 'Purchased Ticket Title Format'),
         ];
     }
 
@@ -209,7 +213,15 @@ class EventType extends Model implements FieldLayoutProviderInterface
 
     public function getIcsUrl(): string
     {
-        return UrlHelper::actionUrl('events/ics/event-type', ['typeId' => $this->id]);
+        $site = Craft::$app->getSites()->getCurrentSite();
+        $params = ['typeId' => $this->id];
+
+        // Without a site, the feed uses the one its URL resolves to, which can have events when this one can't
+        if (isset($this->getSiteSettings()[$site->id])) {
+            $params['eventSite'] = $site->handle;
+        }
+
+        return UrlHelper::actionUrl('events/ics/event-type', $params);
     }
 
     public function getConfig(): array
@@ -329,9 +341,11 @@ class EventType extends Model implements FieldLayoutProviderInterface
     {
         $rules = parent::defineRules();
 
+        $rules[] = [['siteSettings'], 'required', 'message' => Craft::t('events', 'At least one site must be enabled for the event type.')];
+
         $rules[] = [['id', 'fieldLayoutId', 'sessionFieldLayoutId', 'ticketTypeFieldLayoutId'], 'number', 'integerOnly' => true];
         $rules[] = [['name', 'handle', 'sessionTitleFormat', 'ticketTitleFormat','purchasedTicketTitleFormat'], 'required'];
-        $rules[] = [['name', 'handle'], 'string', 'max' => 255];
+        $rules[] = [['name', 'handle', 'sessionTitleFormat', 'ticketTitleFormat', 'ticketSkuFormat', 'purchasedTicketTitleFormat'], 'string', 'max' => 255];
 
         $rules[] = [['handle'], UniqueValidator::class, 'targetClass' => EventTypeRecord::class, 'targetAttribute' => ['handle'], 'message' => 'Not Unique'];
         $rules[] = [['handle'], HandleValidator::class, 'reservedWords' => ['id', 'dateCreated', 'dateUpdated', 'uid', 'title']];

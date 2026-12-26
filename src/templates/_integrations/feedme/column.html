@@ -1,3 +1,5 @@
-{% set type = craft.events.getEventTypeById(feed.elementGroup[elementType]) %}
+{# Feed Me stores a feed without an event type as a blank string #}
+{% set typeId = feed.elementGroup[elementType] ?? null %}
+{% set type = typeId ? craft.events.getEventTypeById(typeId) : null %}
 
 {{ type.name ?? '' }}

@@ -1,7 +1,6 @@
 <?php
 namespace verbb\events\gql\interfaces;
 
-use verbb\events\elements\PurchasedTicket;
 use verbb\events\gql\types\generators\PurchasedTicketGenerator;
 
 use Craft;
@@ -32,9 +31,7 @@ class PurchasedTicketInterface extends Element
             'name' => static::getName(),
             'fields' => self::class . '::getFieldDefinitions',
             'description' => 'This is the interface implemented by all purchased tickets.',
-            'resolveType' => function(PurchasedTicket $value) {
-                return $value->getGqlTypeName();
-            },
+            'resolveType' => self::class . '::resolveElementTypeName',
         ]));
 
         PurchasedTicketGenerator::generateTypes();

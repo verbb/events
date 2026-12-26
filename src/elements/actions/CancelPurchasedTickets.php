@@ -45,10 +45,16 @@ class CancelPurchasedTickets extends ElementAction
         }
 
         $cancelled = 0;
+        $failed = 0;
 
         foreach ($purchasedTickets as $purchasedTicket) {
+            // Ones that are already cancelled are skipped, which isn't a failure
+            $wasActive = $purchasedTicket->getIsActive();
+
             if (Events::$plugin->getPurchasedTickets()->cancelPurchasedTicket($purchasedTicket)) {
                 $cancelled++;
+            } elseif ($wasActive) {
+                $failed++;
             }
         }
 
@@ -56,6 +62,15 @@ class CancelPurchasedTickets extends ElementAction
             $this->setMessage(Craft::t('events', 'No purchased tickets were cancelled.'));
 
             return false;
+        }
+
+        if ($failed) {
+            $this->setMessage(Craft::t('events', '{count, plural, =1{# purchased ticket} other{# purchased tickets}} cancelled. {failed, plural, =1{# couldn’t be cancelled and is} other{# couldn’t be cancelled and are}} still active.', [
+                'count' => $cancelled,
+                'failed' => $failed,
+            ]));
+
+            return true;
         }
 
         $this->setMessage(Craft::t('events', 'Purchased tickets cancelled.'));

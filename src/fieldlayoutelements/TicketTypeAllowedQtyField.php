@@ -56,7 +56,7 @@ class TicketTypeAllowedQtyField extends BaseNativeField
                 Cp::textHtml([
                     'id' => 'minQty',
                     'name' => 'minQty',
-                    'value' => $element->minQty,
+                    'value' => $element->getIntegerForInput('minQty'),
                     'placeholder' => Craft::t('events', 'Any'),
                     'title' => Craft::t('events', 'Minimum allowed quantity'),
                 ]) .
@@ -66,7 +66,7 @@ class TicketTypeAllowedQtyField extends BaseNativeField
                 Cp::textHtml([
                     'id' => 'maxQty',
                     'name' => 'maxQty',
-                    'value' => $element->maxQty,
+                    'value' => $element->getIntegerForInput('maxQty'),
                     'placeholder' => Craft::t('events', 'Any'),
                     'title' => Craft::t('events', 'Maximum allowed quantity'),
                 ]) .

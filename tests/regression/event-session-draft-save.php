@@ -7,6 +7,8 @@ use craft\helpers\Db;
 use verbb\events\Events;
 use verbb\events\elements\Event;
 use verbb\events\elements\Session;
+use verbb\events\elements\Ticket;
+use verbb\events\elements\TicketType;
 use yii\base\Event as YiiEvent;
 
 $appPath = getenv('VERBB_TEST_APP');
@@ -206,6 +208,64 @@ try {
     $request($loadDraft($new->id), 'apply-draft', ['title' => 'Retitled', 'provisional' => false]);
     $published = array_values($titles(array_keys($owned($new->id))));
     $check($published === ['Retitled 2030-01-13', 'Retitled 2030-01-14'], 'Creating an event after a reload must still update every session title: ' . json_encode($published));
+
+    // When a save is refused, Craft saves the draft again without validation to keep the edits, still as if it's applying it.
+    $refuse = static function(Event $source, array $params) use ($request, $check): void {
+        try {
+            $request($source, 'apply-draft', $params + ['expiryDate' => '2020-01-01 00:00:00']);
+        } catch (RuntimeException $e) {
+            $check(str_contains($e->getMessage(), 'Expiry Date'), 'The save must be refused for its expiry date: ' . $e->getMessage());
+
+            return;
+        }
+
+        throw new RuntimeException('Applying a draft that expires before its post date must be refused.');
+    };
+    $type->ticketTitleFormat = '{type.title} - {session.title}';
+    $event = new Event(['typeId' => $type->id, 'siteId' => $siteId, 'title' => 'Original', 'postDate' => new DateTime('-1 day')]);
+    $save($event);
+    $ids = [$session($event, 15)->id, $session($event, 16, ['enabled' => false])->id];
+    $ticketType = new TicketType(['primaryOwner' => $event, 'owner' => $event, 'siteId' => $siteId, 'title' => 'Adult', 'price' => 25, 'capacity' => 20]);
+    $save($ticketType);
+    Event::find()->id($event->id)->siteId($siteId)->one()->updateTickets();
+    $ticketIds = Ticket::find()->eventId($event->id)->status(null)->ids();
+    $descriptions = static fn(): array => (new Query())->select(['id', 'description'])->from('{{%commerce_purchasables}}')->where(['id' => $ticketIds])->orderBy('id')->pairs();
+    $request($event, 'save-draft', ['title' => 'Original', 'allSessions' => '*']);
+    $draft = Event::find()->draftOf($event->id)->provisionalDrafts()->siteId($siteId)->status(null)->one();
+    $added = $session($draft, 17);
+    $liveIds = array_merge($ids, $ticketIds, [$event->id]);
+    Db::update(Table::ELEMENTS, ['dateUpdated' => $past], ['id' => $liveIds], updateTimestamp: false);
+    $live = [$titles($ids), $updated($liveIds), $descriptions(), $owned($event->id)];
+    $check(count($ticketIds) === 2 && in_array('Adult - Original 2030-01-15', $live[2], true), 'The live event must have tickets named after its sessions: ' . json_encode($live[2]));
+
+    // With and without the marker, which a page reload drops
+    foreach ([['allSessions' => '*'], []] as $marker) {
+        $savedIds = [];
+        $refuse($loadDraft($draft->id), ['title' => 'Refused'] + $marker);
+        $check($titles($ids) === $live[0], 'A refused save must leave the live session titles alone: ' . json_encode($titles($ids)));
+        $check($descriptions() === $live[2], 'A refused save must leave the live ticket names alone: ' . json_encode($descriptions()));
+        $check($updated($liveIds) === $live[1] && $savedIds === [], 'A refused save must not save the live sessions; saved ' . count($savedIds) . '.');
+        $check($owned($event->id) === $live[3] && $owned($draft->id) === array_combine([...$ids, $added->id], [1, 2, 3]), 'A refused save must keep the sessions of both the live event and the draft.');
+        $check($loadDraft($draft->id)->title === 'Refused' && $loadDraft($draft->id)->isAttributeModified('allSessions'), 'A refused save must keep the edits on the draft.');
+    }
+
+    // Once it's corrected, the save publishes the sessions with the new title, even if the page was reloaded since.
+    $request($loadDraft($draft->id), 'apply-draft', ['title' => 'Corrected', 'expiryDate' => '']);
+    $published = array_values($titles(array_keys($owned($event->id))));
+    $check($published === ['Corrected 2030-01-15', 'Corrected 2030-01-16', 'Corrected 2030-01-17'], 'Correcting a refused save must update every session title: ' . json_encode($published));
+    $check(in_array('Adult - Corrected 2030-01-15', $descriptions(), true), 'Correcting a refused save must update the ticket names: ' . json_encode($descriptions()));
+
+    // The same for a new event that's refused the first time.
+    $new = new Event(['typeId' => $type->id, 'siteId' => $siteId, 'title' => 'Working title', 'postDate' => new DateTime('-1 day')]);
+    $check($app->drafts->saveElementAsDraft($new, $user->id, null, null, false), 'The unpublished draft must save.');
+    $session($new, 18);
+    $session($new, 19, ['enabled' => false]);
+    $savedIds = [];
+    $refuse($loadDraft($new->id), ['title' => 'Refused', 'allSessions' => '*', 'provisional' => false]);
+    $check($savedIds === [] && count($owned($new->id)) === 2, 'Refusing to create an event must keep its sessions without saving them; saved ' . count($savedIds) . '.');
+    $request($loadDraft($new->id), 'apply-draft', ['title' => 'Created', 'expiryDate' => '', 'provisional' => false]);
+    $published = array_values($titles(array_keys($owned($new->id))));
+    $check($published === ['Created 2030-01-18', 'Created 2030-01-19'], 'Creating an event after a refusal must update every session title: ' . json_encode($published));
 
     // A draft that never changed its sessions doesn't need to save them when it's applied.
     $savedIds = [];

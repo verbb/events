@@ -1,5 +1,6 @@
 <?php
 
+use craft\elements\User;
 use verbb\events\Events;
 use verbb\events\elements\Event;
 use verbb\events\elements\Session;
@@ -7,6 +8,7 @@ use verbb\events\elements\TicketType;
 
 // The Events index Capacity and Remaining columns must describe the same ticket types when one is disabled. The index
 // eager-loads ticket types for these columns, and the result must match the same cells rendered without eager loading.
+// The Sessions and Ticket Types columns must show chips for what the event has, and not change those figures.
 
 $appPath = getenv('VERBB_TEST_APP');
 $database = getenv('VERBB_TEST_DISPOSABLE_DATABASE');
@@ -84,11 +86,10 @@ try {
     $check($index === ['capacity' => '15', 'remaining' => '15'], 'Capacity and Remaining both include the disabled ticket type, as outside the index: ' . json_encode($index));
 
     // With the Ticket Types column shown too (both columns eager-load ticket types), the capacity cells are the same.
-    // That column's cell, and `getTicketTypes()` without disabled ones, are as with its own eager loading alone.
+    // `getTicketTypes()` without disabled ones is as with its own eager loading alone.
     $row = $indexRow($event, array_merge(['ticketTypes'], $defaultColumns));
     $check($cells($row) === $index, 'Adding the Ticket Types column doesn’t change the capacity cells: ' . json_encode($cells($row)));
     $ticketTypesOnly = $indexRow($event, ['ticketTypes']);
-    $check($row->getAttributeHtml('ticketTypes') === $ticketTypesOnly->getAttributeHtml('ticketTypes'), 'The Ticket Types cell is unchanged by the capacity columns.');
     $titles = static fn(Event $row): array => array_values(array_map(static fn(TicketType $ticketType) => $ticketType->title, $row->getTicketTypes()->all()));
     $check($titles($row) === ['Adult'] && $titles($ticketTypesOnly) === ['Adult'], '`getTicketTypes()` still leaves out the disabled ticket type: ' . json_encode($titles($row)));
 
@@ -96,6 +97,58 @@ try {
     $unlimited = $make(null);
     $index = $cells($indexRow($unlimited, $defaultColumns));
     $check($index === $cells($lazyRow($unlimited)), 'With a disabled unlimited ticket type, the index cells match the cells without eager loading: ' . json_encode([$index, $cells($lazyRow($unlimited))]));
+
+    // The Sessions column loads the event's sessions, which Capacity and Remaining add up. They count disabled ones, so
+    // the figures are the same with the column shown.
+    $admin = User::find()->admin()->status(null)->one();
+    $check($admin !== null, 'An admin user is required.');
+    $app->getUser()->setIdentity($admin);
+    $chips = static function(Event $row, string $column): array {
+        preg_match_all('/\sdata-id="(\d+)"/', stripslashes(html_entity_decode($row->getAttributeHtml($column))), $matches);
+
+        return array_map('intval', $matches[1]);
+    };
+
+    foreach ([[true, false], [false, false]] as $enabled) {
+        $event = new Event(['title' => 'Sessions column fixture', 'typeId' => $type->id, 'siteId' => $siteId, 'postDate' => new DateTime('-1 day')]);
+        $save($event);
+        $sessionIds = $ticketTypeIds = [];
+
+        foreach ($enabled as $i => $on) {
+            $save($session = new Session(['primaryOwner' => $event, 'owner' => $event, 'siteId' => $siteId, 'startDate' => new DateTime('+' . ($i + 1) . ' days'), 'endDate' => new DateTime('+' . ($i + 1) . ' days +2 hours'), 'enabled' => $on]));
+            $sessionIds[] = $session->id;
+            $save($ticketType = new TicketType(['primaryOwner' => $event, 'owner' => $event, 'siteId' => $siteId, 'title' => "Type $i", 'price' => 10, 'capacity' => 10, 'enabled' => $on]));
+            $ticketTypeIds[] = $ticketType->id;
+        }
+
+        $event->updateTickets();
+        $label = count(array_filter($enabled)) . ' of 2 sessions enabled: ';
+        $expected = ['capacity' => '40', 'remaining' => '40'];
+        $check($cells($indexRow($event, $defaultColumns)) === $expected, $label . 'Capacity and Remaining include disabled sessions.');
+
+        foreach ([['sessions', ...$defaultColumns], [...$defaultColumns, 'sessions', 'ticketTypes']] as $columns) {
+            $row = $indexRow($event, $columns);
+            $check($cells($row) === $expected, $label . 'the Sessions column doesn’t change Capacity and Remaining: ' . json_encode($cells($row)));
+            $check($row->getSessions()->count() === count(array_filter($enabled)), $label . '`getSessions()` still leaves out disabled sessions.');
+        }
+
+        foreach (['sessions' => $sessionIds, 'ticketTypes' => $ticketTypeIds] as $column => $ids) {
+            $check($chips($indexRow($event, [$column]), $column) === $ids, $label . "the $column column shows a chip for each, in order: " . json_encode($indexRow($event, [$column])->getAttributeHtml($column)));
+            $check($chips($lazyRow($event), $column) === $ids, $label . "the $column column is the same without eager loading.");
+            $check($chips($indexRow($event, [$column, ...$defaultColumns]), $column) === $ids, $label . "the $column column is the same with the capacity columns.");
+        }
+    }
+
+    $empty = new Event(['title' => 'Empty fixture', 'typeId' => $type->id, 'siteId' => $siteId, 'postDate' => new DateTime('-1 day')]);
+    $save($empty);
+
+    foreach (['sessions', 'ticketTypes'] as $column) {
+        $check($indexRow($empty, [$column])->getAttributeHtml($column) === '', "The $column column is blank for an event without any.");
+    }
+
+    // Chips are only shown for what the user can view, as with the fields on the event's edit page.
+    $app->getUser()->setIdentity(null);
+    $check($lazyRow($event)->getAttributeHtml('sessions') === '', 'Sessions the user can’t view aren’t listed.');
 } finally {
     if ($transaction->isActive) {
         $transaction->rollBack();

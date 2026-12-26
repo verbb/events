@@ -10,6 +10,11 @@ class LegacyTicketType extends Element
     // Static Methods
     // =========================================================================
 
+    public static function isLocalized(): bool
+    {
+        return true;
+    }
+
     public static function find(): LegacyTicketTypeQuery
     {
         return new LegacyTicketTypeQuery(static::class);

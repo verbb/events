@@ -8,6 +8,7 @@ use verbb\events\models\Settings;
 use Craft;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
+use craft\helpers\Html;
 use craft\helpers\StringHelper;
 use craft\web\Controller;
 use craft\web\View;
@@ -124,7 +125,17 @@ class TicketsController extends Controller
             $template = $settings->checkinTemplate;
         }
 
-        return Craft::$app->getView()->renderTemplate($template, $variables, $templateMode);
+        $html = Craft::$app->getView()->renderTemplate($template, $variables, $templateMode);
+        $placeholder = Html::tag('craft-csrf-input');
+
+        // With `asyncCsrfInputs` on, `csrfInput()` outputs a placeholder that a script fills in, and Craft only adds the
+        // script to full pages. A custom template can be part of a page, so fill them in here. Doing that after rendering
+        // keeps the token out of anything the template caches.
+        if (str_contains($html, $placeholder)) {
+            $html = str_replace($placeholder, Html::csrfInput(['async' => false]), $html);
+        }
+
+        return $html;
     }
 
     private function _getPurchasedTicketResponse(PurchasedTicket $purchasedTicket): array

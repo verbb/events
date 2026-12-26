@@ -165,7 +165,7 @@ abstract class Frequency extends Component implements FrequencyInterface
     /**
      * Returns the end date for an occurrence whose start date has moved from `$originalStartDate` to `$startDate`.
      * The end date moves by the same number of calendar days, so its time stays the same when the occurrence spans a
-     * daylight saving change, as Daily does.
+     * daylight saving change.
      */
     protected function getRecurringEndDate(DateTime $originalStartDate, DateTime $startDate, DateTime $endDate): DateTime
     {

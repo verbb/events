@@ -18,7 +18,9 @@ use craft\base\NestedElementInterface;
 use craft\base\NestedElementTrait;
 use craft\db\Query;
 use craft\db\Table;
+use craft\elements\actions\Restore;
 use craft\elements\db\EagerLoadPlan;
+use craft\elements\db\ElementQueryInterface;
 use craft\elements\User;
 use craft\helpers\Cp;
 use craft\helpers\Db;
@@ -177,6 +179,13 @@ class TicketType extends Element implements NestedElementInterface
         return $sources;
     }
 
+    protected static function defineActions(string $source): array
+    {
+        return [
+            Restore::class,
+        ];
+    }
+
     protected static function includeSetStatusAction(): bool
     {
         return true;
@@ -203,6 +212,17 @@ class TicketType extends Element implements NestedElementInterface
             'price' => ['label' => Craft::t('events', 'Price')],
             'capacity' => ['label' => Craft::t('events', 'Ticket Capacity')],
         ];
+    }
+
+    protected static function indexElements(ElementQueryInterface $elementQuery, ?string $sourceKey): array
+    {
+        // Craft doesn't clear the index's cached rows when it removes a ticket type from an event draft, so the Ticket
+        // Types panel would keep listing it
+        if ($elementQuery instanceof TicketTypeQuery) {
+            $elementQuery->noCache();
+        }
+
+        return parent::indexElements($elementQuery, $sourceKey);
     }
 
     protected static function defineDefaultTableAttributes(string $source): array
@@ -243,6 +263,7 @@ class TicketType extends Element implements NestedElementInterface
     private ?TicketCollection $_tickets = null;
     private ?string $_eventSlug = null;
     private ?string $_eventTypeHandle = null;
+    private bool $_syncTicketDescriptions = false;
 
 
     // Public Methods
@@ -383,7 +404,7 @@ class TicketType extends Element implements NestedElementInterface
 
     public function setAttributes($values, $safeOnly = true): void
     {
-        $this->captureIntegerInputs($values, ['capacity', 'minQty', 'maxQty', 'seatsPerTicket']);
+        $values = $this->captureIntegerInputs($values, ['capacity', 'minQty', 'maxQty', 'seatsPerTicket']);
 
         parent::setAttributes($values, $safeOnly);
     }
@@ -805,7 +826,13 @@ class TicketType extends Element implements NestedElementInterface
 
         // Ticket titles include the ticket type's title, which Commerce stores as the ticket's description
         if (!$this->propagating && !$isNew && !$this->getIsDraft() && !$this->getIsRevision()) {
-            TicketDescriptions::sync(['typeId' => $this->id, 'siteId' => $this->siteId]);
+            $this->_syncTicketDescriptions = true;
+        }
+
+        // An event draft shares the live event's ticket types, and Craft only clears the caches of the draft it was saved
+        // from. Wait until the save is committed, so nothing can cache the old values again in the meantime.
+        if (!$this->propagating && !$this->getIsRevision() && $ownerId !== $this->getPrimaryOwnerId() && $primaryOwner = $this->getPrimaryOwner()) {
+            Craft::$app->getDb()->onAfterTransaction(fn() => Craft::$app->getElements()->invalidateCachesForElement($primaryOwner));
         }
     }
 
@@ -826,6 +853,17 @@ class TicketType extends Element implements NestedElementInterface
         Db::update('{{%events_ticket_types}}', ['deletedWithEvent' => false], ['id' => $this->id]);
 
         parent::afterRestore();
+    }
+
+    public function afterPropagate(bool $isNew): void
+    {
+        parent::afterPropagate($isNew);
+
+        // Tickets read the ticket type on the current site, so wait until a save made on another site has reached it
+        if ($this->_syncTicketDescriptions) {
+            $this->_syncTicketDescriptions = false;
+            TicketDescriptions::sync(['typeId' => $this->id, 'siteId' => $this->siteId]);
+        }
     }
 
 
@@ -919,7 +957,10 @@ class TicketType extends Element implements NestedElementInterface
     protected function attributeHtml(string $attribute): string
     {
         if ($attribute === 'price') {
-            return Currency::formatAsCurrency($this->price);
+            // Commerce defaults to the current store, which is the primary site's in the control panel
+            $store = Commerce::getInstance()->getStores()->getStoreBySiteId($this->siteId);
+
+            return Currency::formatAsCurrency($this->price, $store?->getCurrency()?->getCode());
         }
 
         return parent::attributeHtml($attribute);
@@ -942,7 +983,7 @@ class TicketType extends Element implements NestedElementInterface
         if ($attribute === 'capacity') {
             return Cp::textHtml([
                 'name' => 'capacity',
-                'value' => $this->capacity,
+                'value' => $this->getIntegerForInput('capacity'),
             ]);
         }
 

@@ -5,6 +5,7 @@ use verbb\events\Events;
 use verbb\events\elements\Event;
 use verbb\events\elements\Session;
 
+use Craft;
 use craft\web\Controller;
 
 use yii\web\BadRequestHttpException;
@@ -23,22 +24,15 @@ class IcsController extends Controller
 
     public function actionIndex(): void
     {
-        $sessionId = $this->_positiveIntegerParam('sessionId');
+        $sitesService = Craft::$app->getSites();
+        $urlSite = $sitesService->getCurrentSite();
+        $this->_setLinkSite();
+        $element = $this->_findElement();
 
-        if ($sessionId !== null) {
-            $element = Session::find()
-                ->id($sessionId)
-                ->endDate(null)
-                ->hasEvent(Event::find())
-                ->one();
-        } else {
-            $eventId = $this->_positiveIntegerParam('eventId');
-
-            if ($eventId === null) {
-                throw new BadRequestHttpException('Missing required parameter: sessionId or eventId.');
-            }
-
-            $element = Event::find()->id($eventId)->endDate(null)->one();
+        // An event that isn't live on the link's site might still be on the one its URL resolves to
+        if (!$element && $sitesService->getCurrentSite()->id !== $urlSite->id) {
+            $sitesService->setCurrentSite($urlSite);
+            $element = $this->_findElement();
         }
 
         if (!$element) {
@@ -61,6 +55,8 @@ class IcsController extends Controller
 
     public function actionEventType(): void
     {
+        $this->_setLinkSite();
+
         $typeId = $this->request->getParam('typeId');
         $events = Event::find()->typeId($typeId)->endDate(null)->all();
 
@@ -81,6 +77,41 @@ class IcsController extends Controller
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Uses the site the link was made on. Sites that share a host also share action URLs, which resolve to the primary
+     * site. Links made before they carried a site keep using the site their URL resolves to. The param isn't `site`, as
+     * Craft adds that to links made in the control panel, with the site that's selected there.
+     */
+    private function _setLinkSite(): void
+    {
+        $siteHandle = $this->request->getParam('eventSite');
+
+        if (is_string($siteHandle) && ($site = Craft::$app->getSites()->getSiteByHandle($siteHandle))) {
+            Craft::$app->getSites()->setCurrentSite($site);
+        }
+    }
+
+    private function _findElement(): Event|Session|null
+    {
+        $sessionId = $this->_positiveIntegerParam('sessionId');
+
+        if ($sessionId !== null) {
+            return Session::find()
+                ->id($sessionId)
+                ->endDate(null)
+                ->hasEvent(Event::find())
+                ->one();
+        }
+
+        $eventId = $this->_positiveIntegerParam('eventId');
+
+        if ($eventId === null) {
+            throw new BadRequestHttpException('Missing required parameter: sessionId or eventId.');
+        }
+
+        return Event::find()->id($eventId)->endDate(null)->one();
+    }
 
     private function _positiveIntegerParam(string $name): ?int
     {

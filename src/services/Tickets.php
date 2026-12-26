@@ -66,6 +66,8 @@ class Tickets extends Component
             $purchasedTickets = PurchasedTicket::find()
                 ->orderId($order->id)
                 ->reservationStatus(PurchasedTicket::RESERVATION_STATUS_ACTIVE)
+                // Allocation order. The default order moves tickets created a second later to the front.
+                ->orderBy(['elements.id' => SORT_ASC])
                 ->all();
 
             if (!$purchasedTickets) {

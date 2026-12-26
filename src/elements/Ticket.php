@@ -33,9 +33,11 @@ use craft\commerce\models\ShippingCategory;
 use craft\commerce\models\Store;
 use craft\commerce\models\TaxCategory;
 
+use yii\base\Component;
 use yii\base\Exception;
 
 use DateTimeZone;
+use ReflectionMethod;
 use Throwable;
 
 class Ticket extends Purchasable
@@ -195,6 +197,19 @@ class Ticket extends Purchasable
 
     // Public Methods
     // =========================================================================
+
+    public function __get($name)
+    {
+        // Tickets use the session's field layout, but hold no values for its fields. Craft reads a field before an element's
+        // own getter, so a session field with a handle like `type` would hide the ticket type, and break ticket titles.
+        $isField = $this->fieldByHandle($name) !== null || array_key_exists($name, $this->getGeneratedFieldValues());
+
+        if ($isField && $this->_hasGetter($name)) {
+            return Component::__get($name);
+        }
+
+        return parent::__get($name);
+    }
 
     public function init(): void
     {
@@ -577,6 +592,42 @@ class Ticket extends Purchasable
         return max(0, (int)$event->capacity - $event->getPurchasedSeatsCount());
     }
 
+    /**
+     * Loads the base price for this ticket and the rest of its query result, as listings read every ticket's price. They're
+     * kept on the tickets, like the catalog prices they were loaded with, so tickets loaded later get current ones.
+     */
+    private function _loadCatalogBasePrices(): void
+    {
+        $storeId = $this->getStoreId();
+        $tickets = [];
+
+        foreach ($this->elementQueryResult ?? [] as $ticket) {
+            if ($ticket instanceof self && $ticket->id && $ticket->_catalogBasePrice === null && $ticket->getStoreId() === $storeId) {
+                $tickets[$ticket->id] = $ticket;
+            }
+        }
+
+        $tickets[$this->id] = $this;
+
+        foreach (array_chunk($tickets, 1000, true) as $chunk) {
+            $basePrices = (new Query())
+                ->select(['purchasableId', 'price' => 'MIN([[price]])'])
+                ->from([CommerceTable::CATALOG_PRICING])
+                ->where([
+                    'purchasableId' => array_keys($chunk),
+                    'storeId' => $storeId,
+                    'catalogPricingRuleId' => null,
+                    'isPromotionalPrice' => false,
+                ])
+                ->groupBy(['purchasableId'])
+                ->pairs();
+
+            foreach ($chunk as $id => $ticket) {
+                $ticket->_catalogBasePrice = isset($basePrices[$id]) ? (float)$basePrices[$id] : false;
+            }
+        }
+    }
+
     private function _hasCurrentCatalogPrices(float $price): bool
     {
         if (!$this->id) {
@@ -586,21 +637,15 @@ class Ticket extends Purchasable
         // Commerce regenerates a purchasable's catalog prices together, starting from a base price row copied from its
         // stored price. When that row matches the ticket type price, the rule prices were worked out from it too.
         if ($this->_catalogBasePrice === null) {
-            $basePrice = (new Query())
-                ->select(['price'])
-                ->from([CommerceTable::CATALOG_PRICING])
-                ->where([
-                    'purchasableId' => $this->id,
-                    'storeId' => $this->getStoreId(),
-                    'catalogPricingRuleId' => null,
-                    'isPromotionalPrice' => false,
-                ])
-                ->scalar();
-
-            $this->_catalogBasePrice = $basePrice === false || $basePrice === null ? false : (float)$basePrice;
+            $this->_loadCatalogBasePrices();
         }
 
         return $this->_catalogBasePrice !== false && round($this->_catalogBasePrice, 4) === round($price, 4);
+    }
+
+    private function _hasGetter(string $name): bool
+    {
+        return method_exists($this, "get$name") && (new ReflectionMethod($this, "get$name"))->isPublic();
     }
 
     public function getIsShippable(): bool
@@ -769,10 +814,12 @@ class Ticket extends Purchasable
 
         $ticketAttributes = $this->attributes();
 
-        // Remove custom fields
+        // Remove custom fields, but keep the ticket's own property when a field has the same handle
         if (($fieldLayout = $this->getFieldLayout()) !== null) {
             foreach ($fieldLayout->getCustomFields() as $field) {
-                ArrayHelper::removeValue($ticketAttributes, $field->handle);
+                if (!property_exists($this, $field->handle) && !$this->_hasGetter($field->handle)) {
+                    ArrayHelper::removeValue($ticketAttributes, $field->handle);
+                }
             }
         }
 

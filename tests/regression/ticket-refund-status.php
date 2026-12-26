@@ -126,6 +126,58 @@ try {
     }
     $check($active($order) === 0, 'A processing refund must cancel the purchased tickets.');
 
+    // Partial refunds that stay processing each cancel what they cover. Commerce leaves them out of the order's balance.
+    [$order, $ticket, $payment] = $paidOrder(3);
+    $processing = static function(YiiEvent $event) use ($app): void {
+        $event->refundTransaction->status = TransactionRecord::STATUS_PROCESSING;
+        $app->db->createCommand()->update(TransactionRecord::tableName(), ['status' => TransactionRecord::STATUS_PROCESSING], ['id' => $event->refundTransaction->id])->execute();
+        $event->transaction->getOrder()->setTransactions(null);
+    };
+    YiiEvent::on(Payments::class, Payments::EVENT_AFTER_REFUND_TRANSACTION, $processing, null, false);
+    try {
+        foreach ([2, 1] as $left) {
+            $commerce->getPayments()->refundTransaction($payment, 50, 'ok');
+            $check($active($order) === $left, "A partial processing refund must cancel one ticket, leaving $left.");
+        }
+    } finally {
+        YiiEvent::off(Payments::class, Payments::EVENT_AFTER_REFUND_TRANSACTION, $processing);
+    }
+
+    // A gateway can settle a processing refund later by changing its transaction's status. What's then still paid for
+    // depends on how it settled. Each case starts with 4 tickets, one of them cancelled by a $50 processing refund.
+    $settled = static function(string $status) use ($app, $commerce, $paidOrder, $processing, $active, $check): array {
+        [$order, $ticket, $payment] = $paidOrder(4);
+        YiiEvent::on(Payments::class, Payments::EVENT_AFTER_REFUND_TRANSACTION, $processing, null, false);
+        try {
+            $refund = $commerce->getPayments()->refundTransaction($payment, 50, 'ok');
+        } finally {
+            YiiEvent::off(Payments::class, Payments::EVENT_AFTER_REFUND_TRANSACTION, $processing);
+        }
+        $check($active($order) === 3, 'The processing refund must cancel one of four tickets.');
+        $app->db->createCommand()->update(TransactionRecord::tableName(), ['status' => $status], ['id' => $refund->id])->execute();
+        // The next refund is a new request, which loads the order and its payment again.
+        return [$order, $commerce->getTransactions()->getTransactionById($payment->id)];
+    };
+    $cancelOne = static function(Order $order) use ($check): void {
+        $purchasedTicket = PurchasedTicket::find()->orderId($order->id)->reservationStatus(PurchasedTicket::RESERVATION_STATUS_ACTIVE)->status(null)->one();
+        $check(Events::$plugin->getPurchasedTickets()->cancelPurchasedTicket($purchasedTicket), 'The fixture purchased ticket must cancel.');
+    };
+
+    // It succeeded, so two tickets are refunded once staff cancel and refund another.
+    [$order, $payment] = $settled(TransactionRecord::STATUS_SUCCESS);
+    $cancelOne($order);
+    $commerce->getPayments()->refundTransaction($payment, 50, 'ok');
+    $check($active($order) === 2, 'A processing refund that succeeded must only count once: ' . $active($order));
+
+    // It failed, so its ticket is still paid for. Refunding it again must not cancel another one.
+    [$order, $payment] = $settled(TransactionRecord::STATUS_FAILED);
+    $commerce->getPayments()->refundTransaction($payment, 50, 'ok');
+    $check($active($order) === 3, 'Repeating a processing refund that failed must not cancel another ticket: ' . $active($order));
+    $payment = $commerce->getTransactions()->getTransactionById($payment->id);
+    $cancelOne($order);
+    $commerce->getPayments()->refundTransaction($payment, 50, 'ok');
+    $check($active($order) === 2, 'Cancelling and refunding a ticket after that must not cancel another one: ' . $active($order));
+
     // With the setting off, nothing is cancelled even for a successful refund.
     [$order, $ticket, $payment] = $paidOrder(1);
     $settings->cancelPurchasedTicketsOnRefund = false;

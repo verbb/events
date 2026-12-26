@@ -17,7 +17,7 @@ For relation fields, such as an Entries field for a venue, the export uses the t
 ## Single Event
 Use `{{ event.getIcsUrl() }}` to generate the URL for a single event, as an ICS file. Use this URL to either download ICS files on-demand, or subscribing to them. See [Event](docs:reference/event).
 
-For multi-session events, this spans the earliest session start through the latest session end. Prefer a session-scoped export when an attendee has booked a specific session. An event whose sessions are all all-day exports as an all-day entry, from its first session’s date to its last one’s.
+For multi-session events, this spans the earliest session start through the latest session end. Prefer a session-scoped export when an attendee has booked a specific session. An event whose sessions are all all-day exports as an all-day entry, from its first session’s date to its last one’s. An event with both all-day and timed sessions exports as a timed entry, which includes the whole last day of its all-day sessions.
 
 ## Single Session
 Use `{{ session.getIcsUrl() }}` to generate the URL for a single session, as an ICS file. `DTSTART`/`DTEND` use that session’s dates. See [Session](docs:reference/session).
@@ -41,6 +41,8 @@ You can also generate an ICS file for all events in an event type.
 {{ eventType.getIcsUrl() }}
 ```
 
+On multi-site installs, event and session links are for the site the event or session was loaded for. An event type link is for the current site.
+
 ## Event Queries
 You can also generate an ICS feed for arbitrary [Event Queries](docs:getting-elements/event-queries). This directly outputs the content of the ICS data on the page, so you'll likely want to create a separate template just for this content.
 
@@ -49,10 +51,12 @@ For example, you might have the following in a `templates/events/export.html` te
 ```twig
 {% set events = craft.events.events.type('general').all() %}
 
-{{ craft.events.getIcsFeed(events) }}
+{% header "Content-Type: text/calendar; charset=utf-8" %}
+
+{{ craft.events.getIcsFeed(events) | raw }}
 ```
 
-Which would output the raw ICS data. You could also change this to force downloading of the ICS file, by adding some PHP headers with Twig:
+Which would output the raw ICS data. Keep the `raw` filter, as Twig would otherwise escape the feed for HTML, and an event called `Food & Wine` would show as `Food &amp; Wine` in calendars. You could also change this to force downloading of the ICS file, by adding some PHP headers with Twig:
 
 ```twig
 {% set events = craft.events.events.type('general').all() %}
@@ -61,5 +65,5 @@ Which would output the raw ICS data. You could also change this to force downloa
 {% header "Content-Transfer-Encoding: binary" %}
 {% header "Content-Disposition: attachment; filename=calendar.ics" %}
 
-{{ craft.events.getIcsFeed(events) }}
+{{ craft.events.getIcsFeed(events) | raw }}
 ```

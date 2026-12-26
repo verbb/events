@@ -122,10 +122,10 @@ class m261209_000002_link_upgraded_purchased_tickets extends Migration
             $this->update('{{%commerce_lineitems}}', ['purchasableId' => $ticket->id], ['purchasableId' => (int)$pair['legacyTicketId']]);
 
             // The type's capacity was set while none of these purchases counted against it, so linking them would
-            // take their seats away a second time. Add the newly linked active purchases to the capacity, which
-            // leaves the same seats on sale as before this migration. Only the purchases Events 3 counts against
-            // capacity are added: trashed, disabled and cancelled ones (including Events 2 purchases restored as
-            // cancelled) don't take a seat. A null capacity is unlimited and stays that way.
+            // take their seats away a second time. If the event has one session, add the newly linked active purchases
+            // to the capacity, which leaves the same seats on sale as before this migration. Only the purchases Events
+            // 3 counts against capacity are added: trashed, disabled and cancelled ones (including Events 2 purchases
+            // restored as cancelled) don't take a seat. A null capacity is unlimited and stays that way.
             $activePurchasesQuery = (new Query())
                 ->from(['pt' => '{{%events_purchased_tickets}}'])
                 ->innerJoin(['el' => Table::ELEMENTS], '[[el.id]] = [[pt.id]]')
@@ -141,10 +141,18 @@ class m261209_000002_link_upgraded_purchased_tickets extends Migration
 
             $activePurchases = (int)$activePurchasesQuery->count('*');
 
-            if ($activePurchases > 0) {
+            if ($activePurchases > 0 && $ticketType->capacity !== null) {
+                // The capacity applies to each session, but these purchases only take seats from this one. Raising it for an
+                // event that's since been given more sessions would oversell the others, including any that are disabled.
+                if (Session::find()->eventId($event->id)->status(null)->site('*')->unique()->count() > 1) {
+                    Craft::warning("Linked upgraded purchased tickets for event {$event->id} and session {$session->id} without raising the capacity of ticket type {$ticketType->id}, as the event has more than one session. The session may have fewer seats left than before.", __METHOD__);
+
+                    continue;
+                }
+
                 $this->update('{{%events_ticket_types}}', [
                     'capacity' => new Expression('[[capacity]] + :purchases', [':purchases' => $activePurchases]),
-                ], ['and', ['id' => $ticketType->id], ['not', ['capacity' => null]]]);
+                ], ['id' => $ticketType->id]);
             }
         }
 

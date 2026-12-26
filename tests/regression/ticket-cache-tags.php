@@ -91,6 +91,37 @@ try {
     $check(!$cached($eventKey) && !$cached($ownerKey), 'Generating a ticket must invalidate cached eventId() and ownerId() ticket queries.');
     $check($cached($otherEventKey), 'Another event\'s cached ticket queries must survive.');
 
+    // A query that leaves events out matches the tickets of every other event, so it can't be tagged with the ones it names.
+    // An ID of 0 isn't used as a condition, so it matches every ticket.
+    $excluded = new Event(['typeId' => $type->id, 'siteId' => $siteId, 'title' => 'Ticket cache tags excluded', 'postDate' => new DateTime('-1 day')]);
+    $save($excluded);
+    $allTicketsTag = 'element::' . Ticket::class . '::*';
+    $excludedKeys = [];
+
+    foreach ([['not', $excluded->id], ['NOT', (string)$excluded->id], "not $excluded->id", ["not $excluded->id"], ['or', $excluded->id, "not $excluded->id"], 0, '0'] as $value) {
+        foreach (['eventId', 'ownerId'] as $param) {
+            $query = Ticket::find();
+            $query->$param = $value;
+            $label = "$param " . json_encode($value);
+            $tags = $query->getCacheTags();
+            $check(in_array($allTicketsTag, $tags, true) && !in_array("element::" . Ticket::class . "::event:$excluded->id", $tags, true), "A query with $label is tagged for all tickets: " . json_encode($tags));
+            $excludedKeys[$label] = $cacheUnder($tags);
+        }
+    }
+
+    foreach ([[$event->id, $excluded->id], [(string)$event->id], (string)$event->id] as $value) {
+        $tags = Ticket::find()->eventId($value)->getCacheTags();
+        $check(in_array($eventTag, $tags, true) && !in_array($allTicketsTag, $tags, true), 'A query for certain events is only tagged with them: ' . json_encode($tags));
+    }
+
+    $save(new Session(['primaryOwner' => $event, 'owner' => $event, 'siteId' => $siteId, 'startDate' => new DateTime('+5 months'), 'endDate' => new DateTime('+5 months +2 hours')]));
+    $event = Event::find()->id($event->id)->siteId($siteId)->one();
+    $event->updateTickets();
+
+    foreach ($excludedKeys as $label => $excludedKey) {
+        $check(!$cached($excludedKey), "Generating a ticket for another event must invalidate a cached query with $label.");
+    }
+
     // The enable/disable sync writes `elements.enabled` directly, so it must invalidate caches itself.
     $ticketType = TicketType::find()->id($ticketType->id)->siteId($siteId)->one();
     $ticketType->enabled = false;

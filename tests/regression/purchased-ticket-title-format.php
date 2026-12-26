@@ -2,6 +2,8 @@
 
 use craft\commerce\Plugin as Commerce;
 use craft\commerce\elements\Order;
+use craft\elements\db\ElementQuery;
+use craft\events\PopulateElementEvent;
 use craft\fieldlayoutelements\CustomField;
 use craft\fields\PlainText;
 use verbb\events\Events;
@@ -12,6 +14,7 @@ use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
 use verbb\events\models\EventType;
 use verbb\events\models\EventTypeSite;
+use yii\base\Event as YiiEvent;
 use yii\log\Logger;
 
 // The Purchased Ticket Title Format can use the purchased ticket's own documented properties, plus the order's
@@ -171,8 +174,45 @@ try {
         $check($warnings("“{$format}”") === 1, "The format “{$format}” is logged once, got " . $warnings("“{$format}”") . '.');
     }
 
-    // A format can also render to nothing without an error, as a custom field does here.
-    foreach (["{{$field->handle}}", '{% if isCancelled %}Cancelled{% endif %}', '{{ " " }}'] as $format) {
+    // The ticket's own custom fields, which are set after it's created and after it's loaded
+    $check($load("{event.title} - {{$field->handle}}", $purchased->id) === 'Spring Concert - Ada', 'A custom field’s value renders on a loaded purchased ticket.');
+    $check($load("{{$field->handle}}", $purchased->id) === 'Ada', 'A format can be a custom field only.');
+    $grace = new PurchasedTicket(['eventId' => $event->id, 'sessionId' => $session->id, 'ticketId' => $ticket->id, 'ticketTypeId' => $ticketType->id, 'orderId' => $order->id, 'checkedIn' => false]);
+    $check($grace->title === $default, 'A new purchased ticket has the default title while the field has no value.');
+    $grace->setFieldValue($field->handle, 'Grace');
+    $save($grace);
+    $check($grace->title === 'Grace', 'Its title has the field’s value once it’s saved, got ' . var_export($grace->title, true) . '.');
+    $check($warnings("“{{$field->handle}}”") === 0, 'Creating it logs nothing.');
+    $loaded = PurchasedTicket::find()->id($grace->id)->status(null)->one();
+    $loaded->setFieldValue($field->handle, 'Joan');
+    $save($loaded);
+    $check($loaded->title === 'Joan', 'Changing the field changes its title, got ' . var_export($loaded->title, true) . '.');
+    $handler = static function(PopulateElementEvent $e): void {
+        if ($e->element instanceof PurchasedTicket) {
+            $e->element->title = "VIP {$e->element->title}";
+        }
+    };
+    YiiEvent::on(ElementQuery::class, ElementQuery::EVENT_AFTER_POPULATE_ELEMENT, $handler);
+    $check($load("{{$field->handle}}", $grace->id) === 'VIP Joan', 'A populate event gets the title and can change it.');
+    $vip = PurchasedTicket::find()->id($grace->id)->status(null)->one();
+    YiiEvent::off(ElementQuery::class, ElementQuery::EVENT_AFTER_POPULATE_ELEMENT, $handler);
+    $save($vip);
+    $check($vip->title === 'VIP Joan', 'Saving keeps a title that was changed after it was rendered, got ' . var_export($vip->title, true) . '.');
+    $long = PurchasedTicket::find()->id($grace->id)->status(null)->one();
+    $long->setFieldValue($field->handle, str_repeat('a', 254) . ' b');
+    $save($long);
+    $long->setFieldValue($field->handle, 'Joan');
+    $save($long);
+    $check($long->title === 'Joan', 'A shortened title is still replaced on saving, got ' . var_export($long->title, true) . '.');
+
+    // A format can also render to nothing without an error, as an empty custom field does here.
+    $empty = new PurchasedTicket(['eventId' => $event->id, 'sessionId' => $session->id, 'ticketId' => $ticket->id, 'ticketTypeId' => $ticketType->id, 'orderId' => $order->id, 'checkedIn' => false]);
+    $save($empty);
+    $check($load("{{$field->handle}}", $empty->id) === $default, 'A format with only an empty custom field keeps the default title.');
+    $load("{{$field->handle}}", $empty->id);
+    $check($warnings("“{{$field->handle}}”") === 1, 'It’s logged once.');
+
+    foreach (['{% if isCancelled %}Cancelled{% endif %}', '{{ " " }}'] as $format) {
         $title = $load($format, $purchased->id);
         $check($title === $default, "The empty format “{$format}” keeps the default title, got " . var_export($title, true) . '.');
         $load($format, $purchased->id);

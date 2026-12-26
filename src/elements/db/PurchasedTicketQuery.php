@@ -10,9 +10,11 @@ use verbb\events\elements\PurchasedTicketCollection;
 use verbb\events\helpers\ParentElements;
 
 use Craft;
+use craft\base\ElementInterface;
 use craft\db\Query;
 use craft\elements\User;
 use craft\elements\db\ElementQuery;
+use craft\events\PopulateElementEvent;
 use craft\helpers\ArrayHelper;
 use craft\helpers\Db;
 
@@ -38,8 +40,8 @@ class PurchasedTicketQuery extends ElementQuery
 
     public mixed $customerId = null;
 
-    // Newest first. Tickets created together (one order's allocation) tie on `dateCreated`, so the ascending ID keeps
-    // them in allocation order, which order PDFs and listings show.
+    // Newest first. Tickets created in the same second (such as one order's allocation) tie on `dateCreated`, so the
+    // ascending ID keeps them in allocation order.
     protected array $defaultOrderBy = ['events_purchased_tickets.dateCreated' => SORT_DESC, 'elements.id' => SORT_ASC];
 
 
@@ -51,6 +53,22 @@ class PurchasedTicketQuery extends ElementQuery
         switch ($name) {
             case 'customer':
                 $this->customer($value);
+
+                break;
+            case 'event':
+                $this->event($value);
+
+                break;
+            case 'session':
+                $this->session($value);
+
+                break;
+            case 'ticket':
+                $this->ticket($value);
+
+                break;
+            case 'ticketType':
+                $this->ticketType($value);
 
                 break;
             default:
@@ -189,6 +207,25 @@ class PurchasedTicketQuery extends ElementQuery
     public function collect(?Connection $db = null): PurchasedTicketCollection
     {
         return PurchasedTicketCollection::make(parent::collect($db));
+    }
+
+    public function createElement(array $row): ElementInterface
+    {
+        // The title can include custom field values, which are set after the element is created. This event is the first
+        // chance to use them, and going first in it means other listeners get the title too.
+        $updateTitle = static function(PopulateElementEvent $event): void {
+            if ($event->element instanceof PurchasedTicket) {
+                $event->element->updateTitle();
+            }
+        };
+
+        $this->on(self::EVENT_AFTER_POPULATE_ELEMENT, $updateTitle, null, false);
+
+        try {
+            return parent::createElement($row);
+        } finally {
+            $this->off(self::EVENT_AFTER_POPULATE_ELEMENT, $updateTitle);
+        }
     }
 
     public function populate($rows): array

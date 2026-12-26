@@ -67,13 +67,13 @@ $settings = Events::$plugin->getSettings();
 $originalSetting = $settings->cancelPurchasedTicketsOnRefund;
 $settings->cancelPurchasedTicketsOnRefund = true;
 
-// $50 tickets, one per ticket type.
-$tickets = static function(int $typeCount = 1) use ($save, $type, $siteId): array {
+// $50 tickets, one per ticket type, unless other prices are given.
+$tickets = static function(int $typeCount = 1, array $prices = []) use ($save, $type, $siteId): array {
     $event = new Event(['typeId' => $type->id, 'siteId' => $siteId, 'title' => 'Refund quantity regression', 'postDate' => new DateTime('-1 day')]);
     $save($event);
     $save(new Session(['primaryOwner' => $event, 'owner' => $event, 'siteId' => $siteId, 'startDate' => new DateTime('+6 months'), 'endDate' => new DateTime('+6 months +2 hours')]));
     for ($i = 0; $i < $typeCount; $i++) {
-        $save(new TicketType(['primaryOwner' => $event, 'owner' => $event, 'siteId' => $siteId, 'title' => 'Standard ' . $i, 'price' => 50, 'capacity' => 10]));
+        $save(new TicketType(['primaryOwner' => $event, 'owner' => $event, 'siteId' => $siteId, 'title' => 'Standard ' . $i, 'price' => $prices[$i] ?? 50, 'capacity' => 10]));
     }
     $event->updateTickets();
     return Ticket::find()->eventId($event->id)->siteId($siteId)->orderBy(['id' => SORT_ASC])->all();
@@ -121,6 +121,33 @@ $active = static fn(Order $order): int => (int)PurchasedTicket::find()
     ->reservationStatus(PurchasedTicket::RESERVATION_STATUS_ACTIVE)
     ->status(null)
     ->count();
+// An order's purchased tickets for one of its tickets, oldest first.
+$purchased = static fn(Order $order, Ticket $ticket): array => PurchasedTicket::find()
+    ->orderId($order->id)
+    ->ticketId($ticket->id)
+    ->status(null)
+    ->orderBy(['id' => SORT_ASC])
+    ->all();
+// What staff do before refunding: cancel a purchased ticket, or change the completed order's line items. The order is
+// loaded again, as Commerce does in the later refund request.
+$cancel = static function(PurchasedTicket $purchasedTicket) use ($check): void {
+    $check(Events::$plugin->getPurchasedTickets()->cancelPurchasedTicket($purchasedTicket), 'The fixture purchased ticket must cancel.');
+};
+$editLines = static function(Order $order, array $quantities) use ($app, $commerce, $save): array {
+    $order = Order::find()->id($order->id)->status(null)->one();
+    $lines = [];
+    foreach ($order->getLineItems() as $line) {
+        if ($qty = $quantities[$line->purchasableId] ?? 0) {
+            $line->qty = $qty;
+            $lines[] = $line;
+        }
+    }
+    $order->setLineItems($lines);
+    $save($order);
+    $order = Order::find()->id($order->id)->status(null)->one();
+    $payments = $order->getTransactions();
+    return [$order, ...$payments];
+};
 
 $transaction = $app->db->beginTransaction();
 try {
@@ -187,6 +214,89 @@ try {
     $check($active($order) === 2, 'A $20 refund of one payment must not cancel a $50 ticket.');
     $refund($first, 30);
     $check($active($order) === 1, 'Finishing the refund of one of two payments must cancel one ticket, not both.');
+
+    // Staff cancel one of two tickets, then refund it. The other is still paid for.
+    [$ticket] = $tickets();
+    [$order, $payment] = $paidOrder([$ticket->id => 2]);
+    [$first, $second] = $purchased($order, $ticket);
+    $cancel($second);
+    $refund($payment, 50);
+    $check($active($order) === 1 && $purchased($order, $ticket)[0]->getIsActive(), 'Refunding a ticket staff already cancelled must not cancel another one.');
+    $check(Ticket::find()->id($ticket->id)->one()->getStock() === 9, 'Refunding a ticket staff already cancelled must not release another seat.');
+    $refund($payment, 50);
+    $check($active($order) === 0, 'Refunding the rest of the order must cancel the ticket that was left.');
+
+    // One cancelled ticket only accounts for one ticket's refund.
+    [$ticket] = $tickets();
+    [$order, $payment] = $paidOrder([$ticket->id => 3]);
+    $cancel($purchased($order, $ticket)[0]);
+    $refund($payment, 100);
+    $check($active($order) === 1, 'Refunding two of three tickets, one of them already cancelled, must cancel one more.');
+
+    // The same when the first ticket was deleted.
+    [$ticket] = $tickets();
+    [$order, $payment] = $paidOrder([$ticket->id => 2]);
+    $check($app->elements->deleteElement($purchased($order, $ticket)[0]), 'The fixture purchased ticket must delete.');
+    $refund($payment, 50);
+    $check($active($order) === 1, 'Refunding a ticket staff already deleted must not cancel another one.');
+
+    // A ticket staff restore after its refund can still be cancelled by the next one.
+    [$ticket] = $tickets();
+    [$order, $payment] = $paidOrder([$ticket->id => 3]);
+    $refund($payment, 50);
+    $check(Events::$plugin->getPurchasedTickets()->restorePurchasedTicket($purchased($order, $ticket)[0]), 'The fixture purchased ticket must restore.');
+    $refund($payment, 50);
+    $check($active($order) === 2, 'A second refund must cancel one ticket after the first one was restored.');
+
+    // A ticket moved to another order before Events 3.5 kept this order's line item, which paid for it. Refunding one
+    // ticket cancels the one that's still on this order.
+    [$ticket] = $tickets();
+    [$order, $payment] = $paidOrder([$ticket->id => 2]);
+    [$other] = $paidOrder([$ticket->id => 1]);
+    [$moved, $kept] = $purchased($order, $ticket);
+    $moved->orderId = $other->id;
+    $moved->setOrder($other);
+    $save($moved);
+    $check($purchased($order, $ticket)[0]->id === $kept->id && $moved->lineItemId === $kept->lineItemId, 'The moved fixture ticket must keep the first order’s line item.');
+    $refund($payment, 50);
+    $check($active($order) === 0, 'Refunding one ticket must cancel the one still on the order.');
+    $check($active($other) === 2, 'Refunding the first order must not cancel a ticket on the other one.');
+
+    // Staff remove one of two ticket lines and refund its price. The line that's left is still paid for, whether or not
+    // they cancelled the removed line's ticket first.
+    foreach ([true, false] as $cancelFirst) {
+        [$general, $vip] = $tickets(2, [100, 200]);
+        [$order] = $paidOrder([$general->id => 1, $vip->id => 1]);
+        if ($cancelFirst) {
+            $cancel($purchased($order, $vip)[0]);
+        }
+        [$order, $payment] = $editLines($order, [$general->id => 1]);
+        $check((float)$order->getTotalPrice() === 100.0 && (float)$order->getTotalPaid() === 300.0, 'The edited fixture order must total $100, with $300 paid.');
+        $refund($payment, 200);
+        $check($purchased($order, $general)[0]->getIsActive(), 'Refunding a removed ticket line must not cancel the ticket on the line that’s left.');
+        $check($purchased($order, $vip)[0]->getIsActive() === !$cancelFirst, 'Refunding a removed ticket line must leave its purchased ticket as staff left it.');
+    }
+
+    [$general, $vip] = $tickets(2, [100, 200]);
+    [$order] = $paidOrder([$general->id => 3, $vip->id => 1]);
+    [$order, $payment] = $editLines($order, [$general->id => 3]);
+    $refund($payment, 200);
+    $check(count(array_filter($purchased($order, $general), static fn(PurchasedTicket $ticket): bool => $ticket->getIsActive())) === 3, 'Refunding a removed ticket line must not cancel any of the tickets on the line that’s left.');
+    $refund($payment, 100);
+    $check(count(array_filter($purchased($order, $general), static fn(PurchasedTicket $ticket): bool => $ticket->getIsActive())) === 2, 'Refunding one ticket on the line that’s left must still cancel one.');
+
+    // Staff lower the line's quantity and refund the difference, which leaves one purchased ticket too many unless they
+    // cancelled it first.
+    foreach ([true, false] as $cancelFirst) {
+        [$ticket] = $tickets();
+        [$order] = $paidOrder([$ticket->id => 3]);
+        if ($cancelFirst) {
+            $cancel($purchased($order, $ticket)[0]);
+        }
+        [$order, $payment] = $editLines($order, [$ticket->id => 2]);
+        $refund($payment, 50);
+        $check($active($order) === 2, $cancelFirst ? 'Refunding a lowered quantity must not cancel another ticket when staff already cancelled one.' : 'Refunding a lowered quantity must cancel the extra ticket.');
+    }
 
     // Several ticket lines: a partial refund can't be attributed, a full refund cancels everything.
     [$first, $second] = $tickets(2);

@@ -2,10 +2,12 @@
 namespace verbb\events\controllers;
 
 use verbb\events\Events;
+use verbb\events\elements\Event;
 use verbb\events\elements\PurchasedTicket;
 use verbb\events\models\Settings;
 
 use Craft;
+use craft\models\Site;
 use craft\web\Controller;
 use craft\web\Response;
 
@@ -44,13 +46,9 @@ class DownloadsController extends Controller
         $attach = $this->request->getParam('attach');
 
         $siteHandle = $this->request->getParam('site');
-        $site = Craft::$app->getSites()->getPrimarySite();
-
-        if ($siteHandle) {
-            if ($requestedSite = Craft::$app->getSites()->getSiteByHandle($siteHandle)) {
-                $site = $requestedSite;
-            }
-        }
+        $sitesService = Craft::$app->getSites();
+        $requestedSite = $siteHandle ? $sitesService->getSiteByHandle($siteHandle) : null;
+        $site = $requestedSite ?? $sitesService->getPrimarySite();
 
         if (!is_string($number) || trim($number) === '') {
             throw new BadRequestHttpException('Invalid order number.');
@@ -77,7 +75,9 @@ class DownloadsController extends Controller
         // Cancelled tickets can't be checked in, so they aren't issued
         $query = PurchasedTicket::find()
             ->orderId($order->id)
-            ->reservationStatus(PurchasedTicket::RESERVATION_STATUS_ACTIVE);
+            ->reservationStatus(PurchasedTicket::RESERVATION_STATUS_ACTIVE)
+            // Allocation order. The default order moves tickets created a second later to the front.
+            ->orderBy(['elements.id' => SORT_ASC]);
 
         if ($ticketId !== null) {
             $query->id($ticketId);
@@ -91,6 +91,13 @@ class DownloadsController extends Controller
 
         if (!$purchasedTickets) {
             throw new NotFoundHttpException('No purchased tickets found.');
+        }
+
+        // Tickets get their event, session and ticket type from the current site, which is the one the URL resolves to. That
+        // isn't always the link's site, so load them again on it.
+        if ($requestedSite && $requestedSite->id !== $sitesService->getCurrentSite()->id && $this->_hasEventsOnSite($purchasedTickets, $requestedSite)) {
+            $sitesService->setCurrentSite($requestedSite);
+            $purchasedTickets = $query->all();
         }
 
         $pdf = null;
@@ -129,6 +136,17 @@ class DownloadsController extends Controller
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Returns whether every event the purchased tickets have on the current site is on the given site too. An order can
+     * be viewed on a site that doesn't have all of its events, and those would lose their details in the PDF.
+     */
+    private function _hasEventsOnSite(array $purchasedTickets, Site $site): bool
+    {
+        $eventIds = array_unique(array_filter(array_map(fn($purchasedTicket) => $purchasedTicket->getEvent()?->id, $purchasedTickets)));
+
+        return !$eventIds || (int)Event::find()->id($eventIds)->siteId($site->id)->status(null)->count() === count($eventIds);
+    }
 
     private function _positiveIntegerParam(string $name): ?int
     {

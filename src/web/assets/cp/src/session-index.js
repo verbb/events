@@ -16,6 +16,7 @@ Craft.Events.DeleteSessionModal = Garnish.Modal.extend({
     sessionId: null,
 
     $deleteActionRadios: null,
+    $notice: null,
     $deleteSubmitBtn: null,
 
     _deleting: false,
@@ -44,6 +45,7 @@ Craft.Events.DeleteSessionModal = Garnish.Modal.extend({
                 context: 'index',
                 'elementIds[]': this.sessionId,
                 'criteria[id]': this.sessionId,
+                'criteria[siteId]': settings.siteId,
                 'criteria[status]': '',
                 'viewState[mode]': 'table',
                 'viewState[static]': 1,
@@ -96,6 +98,13 @@ Craft.Events.DeleteSessionModal = Garnish.Modal.extend({
                     '</fieldset>' + 
 
                     '<div class="apply-changes--custom hidden"></div>' +
+
+                    '<div role="status">' +
+                        '<p class="notice has-icon hidden">' +
+                            '<span class="icon" aria-hidden="true"></span>' +
+                            '<span class="notice-text"></span>' +
+                        '</p>' +
+                    '</div>' +
                 '</div>' +
             '</div>'
         ).appendTo(this.$form);
@@ -126,6 +135,7 @@ Craft.Events.DeleteSessionModal = Garnish.Modal.extend({
         }).appendTo($buttons);
 
         this.$deleteActionRadios = this.$body.find('input[type="radio"]');
+        this.$notice = this.$body.find('.notice');
 
         this.$deleteSubmitBtn = Craft.ui.createSubmitButton({
             class: 'disabled',
@@ -149,7 +159,8 @@ Craft.Events.DeleteSessionModal = Garnish.Modal.extend({
         var validates = false;
 
         if (this.$deleteActionRadios.slice(0, 3).is(':checked')) {
-            validates = true;
+            // An occurrence with purchased tickets can't be deleted on its own
+            validates = !(this.settings.occurrenceNotice && this.$deleteActionRadios.eq(0).is(':checked'));
         } else {
             if (this.$startDateInput.datepicker('getDate') && this.$endDateInput.datepicker('getDate')) {
                 validates = true;
@@ -171,6 +182,10 @@ Craft.Events.DeleteSessionModal = Garnish.Modal.extend({
         } else {
             this.$form.find('.apply-changes--custom').addClass('hidden');
         }
+
+        const notice = $(e.target).val() === 'single' ? this.settings.occurrenceNotice : this.settings.seriesNotice;
+
+        this.$notice.toggleClass('hidden', !notice).find('.notice-text').text(notice || '');
 
         this.updateSizeAndPosition();
     },
@@ -199,8 +214,11 @@ Craft.Events.DeleteSessionModal = Garnish.Modal.extend({
 },
 {
     defaults: {
+        occurrenceNotice: null,
         onSubmit: $.noop,
         redirect: null,
+        seriesNotice: null,
+        siteId: null,
     },
 });
 

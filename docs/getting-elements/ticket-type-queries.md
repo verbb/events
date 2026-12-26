@@ -48,6 +48,50 @@ The `cart` variable is Craft Commerce’s current cart, available as `craft.comm
 Ticket Type queries support the following parameters.
 
 ::: reference
+### `allowOwnerDrafts`
+
+Narrows the query results based on whether the ticket types’ events can be drafts. Pass `false` to exclude ticket types that belong to event drafts.
+
+::: code
+```twig Twig
+{# Fetch ticket types that don’t belong to event drafts #}
+{% set ticketTypes = craft.events.ticketTypes()
+    .allowOwnerDrafts(false)
+    .all() %}
+```
+
+```php PHP
+// Fetch ticket types that don’t belong to event drafts
+$ticketTypes = \verbb\events\elements\TicketType::find()
+    ->allowOwnerDrafts(false)
+    ->all();
+```
+:::
+:::
+
+::: reference
+### `allowOwnerRevisions`
+
+Narrows the query results based on whether the ticket types’ events can be revisions. Pass `false` to exclude ticket types that belong to event revisions.
+
+::: code
+```twig Twig
+{# Fetch ticket types that don’t belong to event revisions #}
+{% set ticketTypes = craft.events.ticketTypes()
+    .allowOwnerRevisions(false)
+    .all() %}
+```
+
+```php PHP
+// Fetch ticket types that don’t belong to event revisions
+$ticketTypes = \verbb\events\elements\TicketType::find()
+    ->allowOwnerRevisions(false)
+    ->all();
+```
+:::
+:::
+
+::: reference
 ### `asArray`
 
 Causes the query to return matching ticket types as arrays of data, rather than [TicketType](docs:reference/ticket-type) objects.
@@ -676,6 +720,35 @@ Narrows the query results based on the ticket types’ titles.
 // Fetch ticket types with a title that contains "Foo"
 $ticketTypes = \verbb\events\elements\TicketType::find()
     ->title('*Foo*')
+    ->all();
+```
+:::
+:::
+
+::: reference
+### `typeId`
+
+Narrows the query results based on the ticket types’ event types, per the event types’ IDs.
+
+| Value | Fetches ticket types… |
+| --- | --- |
+| `1` | for events of a type with an ID of 1. |
+| `'not 1'` | not for events of a type with an ID of 1. |
+| `[1, 2]` | for events of a type with an ID of 1 or 2. |
+| `['not', 1, 2]` | not for events of a type with an ID of 1 or 2. |
+
+::: code
+```twig Twig
+{# Fetch ticket types for events of the event type with an ID of 1 #}
+{% set ticketTypes = craft.events.ticketTypes()
+    .typeId(1)
+    .all() %}
+```
+
+```php PHP
+// Fetch ticket types for events of the event type with an ID of 1
+$ticketTypes = \verbb\events\elements\TicketType::find()
+    ->typeId(1)
     ->all();
 ```
 :::

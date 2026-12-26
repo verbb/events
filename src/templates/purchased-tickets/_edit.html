@@ -61,7 +61,9 @@
         {% for tab in fieldLayout.getTabs() %}
             {% for fieldElement in tab.getElements() %}
                 {% if fieldElement is instance of('craft\\fieldlayoutelements\\CustomField') %}
-                    {{ fieldElement.formHtml(purchasedTicket) | raw }}
+                    {# Match what `PurchasedTicket::setFieldValuesFromRequest()` saves, so a field the user can’t edit is read-only #}
+                    {% set canEditField = fieldElement.showInForm() and fieldElement.editable(null) %}
+                    {{ fieldElement.formHtml(purchasedTicket, not canEditField) | raw }}
                 {% endif %}
             {% endfor %}
         {% endfor %}

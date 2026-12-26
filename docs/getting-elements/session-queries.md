@@ -829,6 +829,35 @@ $sessions = \verbb\events\elements\Session::find()
 :::
 
 ::: reference
+### `typeId`
+
+Narrows the query results based on the sessions’ event types, per the event types’ IDs.
+
+| Value | Fetches sessions… |
+| --- | --- |
+| `1` | for events of a type with an ID of 1. |
+| `'not 1'` | not for events of a type with an ID of 1. |
+| `[1, 2]` | for events of a type with an ID of 1 or 2. |
+| `['not', 1, 2]` | not for events of a type with an ID of 1 or 2. |
+
+::: code
+```twig Twig
+{# Fetch sessions for events of the event type with an ID of 1 #}
+{% set sessions = craft.events.sessions()
+    .typeId(1)
+    .all() %}
+```
+
+```php PHP
+// Fetch sessions for events of the event type with an ID of 1
+$sessions = \verbb\events\elements\Session::find()
+    ->typeId(1)
+    ->all();
+```
+:::
+:::
+
+::: reference
 ### `uid`
 
 Narrows the query results based on the sessions’ UIDs.

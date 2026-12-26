@@ -37,10 +37,12 @@ class Daily extends Frequency
 
     public function setNextRecurringDate(DateTime &$startDate, DateTime &$endDate, int $occurrences): void
     {
-        $dateModify = '+' . ($occurrences * $this->repeatCount) . ' days';
+        // Record the original start date, so the end date can move by the same number of days
+        $originalStartDate = clone $startDate;
 
-        $startDate->modify($dateModify);
-        $endDate->modify($dateModify);
+        $startDate->modify('+' . ($occurrences * $this->repeatCount) . ' days');
+
+        $endDate = $this->getRecurringEndDate($originalStartDate, $startDate, $endDate);
     }
 
     public function getInputHtml(ElementInterface $element = null): string

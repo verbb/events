@@ -94,6 +94,13 @@ When **Cancel Purchased Tickets on Refund** is enabled (Settings → Events → 
 
 For orders with a single ticket line item, Events cancels tickets based on the refunded amount. For full transaction refunds on orders with multiple ticket line items, all active purchased tickets are cancelled.
 
+If an order is only for tickets, with no products, shipping or tax added to the order as a whole, a partial refund keeps the tickets that are still paid for:
+
+- Cancelling a ticket and then refunding it doesn’t cancel another one.
+- Refunding a ticket line item you’ve removed from the order doesn’t cancel tickets on the line item that’s left. If the tickets that are left are free, refunding the whole payment does cancel them.
+
+If you cancel a ticket without refunding it, or move it to another order, a later refund on the original order may not cancel the refunded ticket. Check the order’s purchased tickets after the refund, and cancel that ticket yourself.
+
 ### Deleted Orders
 
 Deleting a completed order cancels its active purchased tickets with the reason “Order deleted.”, whether the order goes to the trash or is deleted permanently. They release their seats and can’t be checked in. Restoring the order leaves them cancelled. Once the order is back, use **Restore tickets** to make them active again, which needs enough remaining capacity as usual. They can’t be restored while the order is in the trash. Purchased tickets of a permanently deleted order no longer have an order, so they can be restored at any time.

@@ -108,6 +108,37 @@ try {
     $check(array_reduce($ids, fn($moved, $id) => $moved && strtotime($after[$id]) - strtotime($before[$id]) === 3600, true), 'Moving "All occurrences" moves the disabled occurrence too: ' . json_encode(['before' => $before, 'after' => $after]));
     $check(!(bool)$rows($event)[2]['enabled'], 'The disabled occurrence stays disabled when other attributes change.');
 
+    // Clearing a disabled occurrence's dates with "This and future" changes only that one, as nothing can be said to come after it.
+    foreach (['both dates' => ['startDate' => null, 'endDate' => null], 'its start date' => ['startDate' => null]] as $label => $cleared) {
+        [$event] = $series('Occurrence disabled siblings: cleared');
+        $ids = array_column($rows($event), 'id');
+        $edit($ids[2], 'single', ['enabled' => false]);
+        $before = array_column($rows($event), 'startDate', 'id');
+        $edit($ids[2], 'future', $cleared);
+        $after = array_column($rows($event), 'startDate', 'id');
+        $check($after === array_replace($before, [$ids[2] => null]), "Clearing $label with \"This and future\" leaves the others alone: " . json_encode(['before' => $before, 'after' => $after]));
+    }
+
+    // A disabled occurrence can have its dates cleared, such as a postponed one. The others still move, and it stays as it is.
+    foreach (['both dates' => ['startDate' => null, 'endDate' => null], 'its start date' => ['startDate' => null]] as $label => $cleared) {
+        [$event, $first] = $series('Occurrence disabled siblings: undated');
+        $ids = array_column($rows($event), 'id');
+        $edit($ids[2], 'single', ['enabled' => false] + $cleared);
+        $undated = Session::find()->id($ids[2])->status(null)->one();
+        $check($undated->startDate === null, "Occurrence 3 has $label cleared.");
+        $before = array_column($rows($event), 'startDate', 'id');
+        $edit($first->id, 'all', [], 3600);
+        $after = array_column($rows($event), 'startDate', 'id');
+        $check(array_reduce(array_diff($ids, [$ids[2]]), fn($moved, $id) => $moved && strtotime($after[$id]) - strtotime($before[$id]) === 3600, true), "The other occurrences move when one has $label cleared: " . json_encode(['before' => $before, 'after' => $after]));
+        $check($after[$ids[2]] === null, 'The occurrence without a start date still has none.');
+
+        // There's no telling which occurrences come after one without a start date
+        $action = new DeleteSessions(['contentAction' => 'future']);
+        $check($action->performAction(Session::find()->id($ids[2])->status(null)), "Deleting an occurrence with $label cleared works with \"This and future\".");
+        $trashed = array_keys(array_filter(array_column($rows($event), 'dateDeleted', 'id')));
+        $check($trashed == [$ids[2]], 'Only that occurrence is deleted: ' . json_encode($trashed));
+    }
+
     // Disable occurrence 3, then delete "All occurrences" from occurrence 1.
     [$event, $first] = $series('Occurrence disabled siblings: delete');
     $ids = array_column($rows($event), 'id');

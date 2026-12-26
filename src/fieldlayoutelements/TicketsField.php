@@ -61,7 +61,7 @@ class TicketsField extends BaseNativeField
             return DraftIndexes::indexHtml(Ticket::class, $canonical->getTicketManager(), $canonical);
         }
 
-        return $element->getTicketManager()->getIndexHtml($element, [
+        return DraftIndexes::liveIndexHtml($element->getTicketManager(), $element, [
             'allowedViewModes' => [ElementIndexViewMode::Table],
             'inlineEditable' => false,
             'defaultSort' => ['sessionOrder', 'asc'],

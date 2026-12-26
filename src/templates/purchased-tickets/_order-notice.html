@@ -1,10 +1,11 @@
 {# Shown on Commerce's order edit page for completed orders with tickets. See `Events::_registerTemplateHooks()`. #}
 {% set purchasedTickets = 'Purchased Tickets' | t('events') %}
 
-{# Purchased tickets are indexed by their order's reference, so search for it #}
+{# Purchased tickets are indexed by their order's reference, so search for it. Name the source, as the index otherwise
+   opens the last one used and only searches that. #}
 {% if canViewPurchasedTickets ?? false %}
     {% set purchasedTickets = tag('a', {
-        href: url('events/purchased-tickets', { search: order ~ '' }),
+        href: url('events/purchased-tickets', { source: '*', search: order ~ '' }),
         text: purchasedTickets,
     }) %}
 {% endif %}

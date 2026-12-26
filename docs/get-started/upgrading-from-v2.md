@@ -19,13 +19,33 @@ Orders placed before the upgrade keep the Events 2 SKU on their line items, incl
 
 If a stock, accounting or fulfilment system, a template or a custom module looks tickets up by SKU, set a **Ticket SKU Format** on each event type that includes something different for each session, so every ticket gets its own SKU, then re-save the existing tickets with the [`resave/events-tickets`](docs:developers/console-commands#resave-events-tickets) console command to apply it. Update anything that stored the Events 2 SKUs to match. See [Title and SKU](docs:feature-tour/tickets#title-and-sku) for how ticket SKUs are generated.
 
+### Tax and Shipping Categories
+
+In Events 2, you chose a tax and shipping category for each ticket type. In Events 3, you choose one of each for the whole event type, and all of its tickets use them. If an event type's tickets all used the same category in Events 2, the upgrade sets it on the event type for you.
+
+An event type can't keep more than one, so if its tickets used different categories, they're all charged at your store's default category after the upgrade. Suppose your **Conferences** event type had a standard-rated Adult ticket and a zero-rated Student ticket. Both would now use the default tax category, which could add tax to the Student ticket. The upgrade prints a message naming each event type this happened to, and adds it to Craft's logs. Tickets for past and disabled events count as well, so the one that's different may be an old one.
+
+Before you sell tickets for those event types, go to **Events** → **Settings** → **Event Types**, open the event type, choose its **Tax Category** and **Shipping Category**, and save. If some of its tickets need a different category, sell them through an event that uses another event type.
+
+If your site upgraded from Events 2 with Events 3.5.0 or earlier, none of the categories were carried over. Updating doesn't set them, because that would change what customers are charged on a live site. Check every event type whose tickets shouldn't use the store's default categories.
+
 ### Ticket Type Capacity on Sites Upgraded with Events 3.4.0 or Earlier
 
 If your site upgraded from Events 2 with Events 3.4.0 or earlier, check the ticket type capacities on events that were live at the time and had tickets sold in Events 2. That upgrade set each ticket type's capacity to the quantity its ticket had left in Events 2, then counted the tickets already sold against it as well, so those sales were taken off twice. For example, a ticket with a quantity of 10 and 3 sold had 7 left in Events 2, but its ticket type got a capacity of 7 with 3 purchased, leaving only 4 on sale.
 
-Upgrades from later releases set the capacity correctly. Updating doesn't change the capacity of events that were live when you upgraded, because Events can't tell whether you've already corrected one by hand. Ticket types with a blank capacity, tickets with no sales in Events 2, and events that weren't live on the primary site at the upgrade (such as expired, disabled or pending events) aren't affected.
+Upgrades from later releases set the capacity correctly. Updating doesn't change the capacity of events that were live when you upgraded, because Events can't tell whether you've already corrected one by hand. Ticket types with a blank capacity, tickets with no sales in Events 2, and events that weren't live on the primary site at the upgrade (such as expired, disabled or pending events) aren't affected by this. The next section covers events that weren't live.
 
 For each affected event, compare each ticket type's **Capacity** with the total number of tickets you meant to sell for it. If you haven't already corrected it, it's short by the tickets sold for that ticket type in Events 2, which you can count from its purchased tickets created before the upgrade. Raise the capacity by that number, then check the **Available** column in the event's **Tickets** panel.
+
+### Ticket Type Capacity on Sites Updated to Events 3.5.0
+
+If your site upgraded from Events 2 with Events 3.4.0 or earlier, then updated to Events 3.5.0, check events that weren't live at the upgrade, had tickets sold in Events 2, and have more than one session. Events 3.5.0 raised the capacity of their ticket types by the number of tickets sold in Events 2. A ticket type's capacity applies to each session, so the other sessions could sell that many tickets too many. For example, with a capacity of 5 for each session and 2 tickets sold in Events 2, the capacity became 7.
+
+This applies whether the sessions were added before or after that update. If one of these events still has a single session, its capacity is right for that session, but check it before you add another.
+
+Updating doesn't lower these capacities, because Events can't tell whether you've already corrected one by hand. For each affected event, compare each ticket type's **Capacity** with the number of tickets you meant to sell for each session, and lower it if it's too high. Then check whether any other session has already sold more than that.
+
+Later releases don't raise the capacity of an event with more than one session. If you update from Events 3.4.0 or earlier straight to one of those, the original session may show fewer seats left than before, and the ticket types are listed in Craft's logs.
 
 ## Architecture
 The biggest change to Events 3 is the major change in content architecture for the plugin and managing events. It's best to familiarise yourself with the change in behaviour, particularly if you customise or extend the Events plugin.
@@ -82,3 +102,23 @@ Old | What to do instead
 | `verbb\events\elements\Ticket::name` | `verbb\events\elements\Ticket::title`
 | `verbb\events\elements\Ticket::purchasableId` | `verbb\events\elements\Ticket::id`
 | `verbb\events\elements\Ticket::quantity` | `verbb\events\elements\Ticket::capacity`
+
+## If the Upgrade Fails
+
+On MySQL, an upgrade that fails can leave unfinished tables in your database, and they get in the way when you try again. `php craft up` can restore the backup it made, but that doesn't remove those tables. Updating from the control panel doesn't restore anything, so your database stays as it was when the upgrade failed.
+
+In both cases, go back to a clean database before you try again:
+
+1. Find the database backup from just before your **first** attempt. Craft keeps its backups in `storage/backups`, with the date and time (in UTC) in each filename. Don't choose the newest one, because Craft makes another each time you try, and the later ones contain the unfinished upgrade.
+2. Copy that backup to another folder. Craft deletes its oldest backups once it has too many.
+3. Run `php craft db/backup` to save a copy of the database as it is now, in case you need to come back to it.
+4. Check whether anything else uses the same database, such as another Craft site. The next step removes **every table in the database**, including other software's. Only tables in your backup come back, as they were when it was made.
+5. In a terminal in your Craft project root, restore the backup you copied:
+
+    ```shell
+    php craft db/restore /path/to/your-backup.sql --drop-all-tables
+    ```
+
+6. Fix the error that stopped the upgrade, then run `php craft up` again. Your site stays offline to visitors until that finishes.
+
+If you don't have a backup from before your first attempt, don't run the upgrade again. The unfinished tables may hold the only copy of your purchased tickets, so contact support first.

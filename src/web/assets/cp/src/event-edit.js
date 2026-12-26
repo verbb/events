@@ -162,6 +162,11 @@ Craft.Events.EventEdit = Garnish.Base.extend({
             return;
         }
 
+        // Reloading would lose anything typed in an open slideout, such as a session's. Keep polling until it's closed.
+        if (Craft.Slideout.openPanels.length) {
+            return;
+        }
+
         this.stopPolling();
         window.location.reload();
     },

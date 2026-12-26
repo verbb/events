@@ -10,6 +10,11 @@ class LegacyTicket extends Purchasable
     // Static Methods
     // =========================================================================
 
+    public static function isLocalized(): bool
+    {
+        return true;
+    }
+
     public static function find(): LegacyTicketQuery
     {
         return new LegacyTicketQuery(static::class);

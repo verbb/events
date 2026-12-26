@@ -21,7 +21,7 @@ Start with `events_event_types_list`. It lists the event types whose events you 
 | Tool | Purpose |
 | --- | --- |
 | `elements_schema` | Describes supported query criteria and writable attributes. |
-| `elements_list` | Finds events using criteria such as `type` (event type handle), `typeId`, `startDate` and `endDate`, or sessions using `eventId`, `startDate`, `endDate` and `isRecurring`. |
+| `elements_list` | Finds events using criteria such as `type` (event type handle), `typeId`, `startDate` and `endDate`, or sessions using `eventId`, `typeId`, `startDate`, `endDate` and `isRecurring`. |
 | `elements_get` | Reads an individual event or session. |
 | `elements_field_schema` | Describes the custom field values an event or session accepts. For a new event, pass its `typeId` or `typeHandle` in `context`. For a new session, pass its `eventId`. |
 | `elements_create` | Creates an event from `typeHandle` or `typeId`, or a session from `eventId`, `startDate` and `endDate`. |
@@ -81,7 +81,7 @@ An event’s tickets are generated from its sessions and ticket types, one for e
 
 ## Ticket Types
 
-Ticket types can be read with the type `events-ticket-types` (or the `ticketType` reference handle) in `elements_list` and `elements_get`. List an event’s ticket types with the `eventId` criteria. Each one includes its price, capacity, seats per ticket and sale dates. Ticket types are read-only through MCP, so create and edit them in the control panel.
+Ticket types can be read with the type `events-ticket-types` (or the `ticketType` reference handle) in `elements_list` and `elements_get`. List an event’s ticket types with the `eventId` criteria, or those of every event of a type with `typeId`. Each one includes its price, capacity, seats per ticket and sale dates. Ticket types are read-only through MCP, so create and edit them in the control panel.
 
 ## Ticket Sales and Attendees
 

@@ -84,6 +84,12 @@ $liveIds = static fn(string $class, array $ids) => $sorted($class::find()->id($i
 $trashedIds = static fn(string $class, array $ids) => $sorted($class::find()->id($ids)->status(null)->trashed()->ids());
 $flagged = static fn(string $table, array $ids) => $sorted((new Query())->select('id')->from($table)->where(['id' => $ids, 'deletedWithEvent' => true])->column());
 
+// The Trashed status only offers the actions each element type lists.
+foreach ([Event::class => 'events', Session::class => 'sessions', TicketType::class => 'ticket types'] as $class => $label) {
+    $actions = array_map(static fn($action) => is_array($action) ? $action['type'] : (is_object($action) ? $action::class : $action), $class::actions('*'));
+    $check(in_array(Restore::class, $actions, true), "Trashed $label can be restored from the control panel: " . json_encode($actions));
+}
+
 $transaction = $app->db->beginTransaction();
 
 try {
@@ -141,6 +147,10 @@ try {
     $app->db->createCommand()->update('{{%events_sessions}}', ['deletedWithEvent' => true], ['id' => $session->id])->execute();
     $check($app->elements->restoreElement(Session::find()->id($session->id)->status(null)->trashed()->one()), 'A session trashed on its own can be restored.');
     $check($liveIds(Session::class, $sessions) === $sessions && $flagged('{{%events_sessions}}', $sessions) === [], 'A restored session is no longer marked as deleted with its event.');
+
+    $app->elements->deleteElement(TicketType::find()->id($ticketTypes[0])->status(null)->one());
+    $action = $app->elements->createAction(['type' => Restore::class, 'elementType' => TicketType::class]);
+    $check($action->performAction(TicketType::find()->id($ticketTypes[0])->status(null)->trashed()) && $liveIds(TicketType::class, $ticketTypes) === $ticketTypes, 'A ticket type trashed on its own can be restored.');
 
     // Hard-deleting the event still removes everything.
     $check($app->elements->deleteElement(Event::find()->id($event->id)->status(null)->one(), true), 'The event can be hard-deleted.');

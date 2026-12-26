@@ -56,6 +56,7 @@ use verbb\base\helpers\Locale as LocaleHelper;
 use DateTime;
 use DateTimeZone;
 use OverflowException;
+use Throwable;
 
 use Jsvrcek\ICS\Model\CalendarEvent;
 
@@ -279,10 +280,14 @@ class Session extends Element implements NestedElementInterface
     public ?OccurrenceRange $occurrenceRange = null;
 
     private static array $_duplicateGroupUids = [];
+    private static array $_failedTitleFormats = [];
+    private ?string $_lastTitle = null;
+    private bool $_datesChanged = false;
     private ?TicketCollection $_tickets = null;
     private ?string $_eventSlug = null;
     private ?string $_eventTypeHandle = null;
     private ?string $_timeZone = null;
+    private bool $_syncTicketDescriptions = false;
 
 
     // Public Methods
@@ -296,6 +301,14 @@ class Session extends Element implements NestedElementInterface
         }
 
         parent::__construct($config);
+    }
+
+    public function init(): void
+    {
+        parent::init();
+
+        // Validating a session replaces its title with a placeholder
+        $this->_lastTitle = $this->title;
     }
 
     public function canView(User $user): bool
@@ -414,7 +427,7 @@ class Session extends Element implements NestedElementInterface
 
     public function setAttributes($values, $safeOnly = true): void
     {
-        $this->captureIntegerInputs($values, ['capacity']);
+        $values = $this->captureIntegerInputs($values, ['capacity']);
 
         parent::setAttributes($values, $safeOnly);
     }
@@ -621,7 +634,7 @@ class Session extends Element implements NestedElementInterface
 
     public function getIcsUrl(): string
     {
-        return UrlHelper::actionUrl('events/ics', ['sessionId' => $this->id]);
+        return UrlHelper::actionUrl('events/ics', ['sessionId' => $this->id, 'eventSite' => $this->getSite()->handle]);
     }
 
     public function getIcsEvent(): ?CalendarEvent
@@ -663,8 +676,31 @@ class Session extends Element implements NestedElementInterface
 
     public function updateTitle(Event $event): void
     {
+        try {
+            $title = $this->renderTitle($event);
+        } catch (Throwable $e) {
+            // Don't fail the save. The format may use a removed field, or read through a value that's still empty.
+            $title = $this->_hasTitleToKeep() ? $this->_lastTitle : $this->renderTitle($event, format: '{dateSummary}');
+
+            // A new session is saved before anyone can fill it in, so only log ones that should have their values
+            if (!$this->getIsUnpublishedDraft()) {
+                $this->_logTitleFormatError($event->getType(), $e->getMessage());
+            }
+        }
+
+        // Direct DB update, as this is `afterSave`
+        Db::update(Table::ELEMENTS_SITES, ['title' => $title], ['elementId' => $this->id, 'siteId' => $this->siteId]);
+
+        $this->title = $title;
+        $this->_lastTitle = $title;
+    }
+
+    public function renderTitle(Event $event, ?string $formattingLocale = null, ?string $format = null): string
+    {
+        $title = '';
+
         // Ensure that we execute any code within the correct language
-        LocaleHelper::switchAppLanguage($this->getSite()->language, null, function() use ($event) {
+        LocaleHelper::switchAppLanguage($this->getSite()->language, $formattingLocale, function() use ($event, $format, &$title) {
             // Render dates in the system time zone rather than the saving user's preferred one (which Craft uses for CP
             // requests), so the stored title doesn't depend on who saved the session last.
             $formatter = Craft::$app->getFormatter();
@@ -675,20 +711,32 @@ class Session extends Element implements NestedElementInterface
             try {
                 Craft::$app->setTimeZone($systemTimeZone);
                 $formatter->timeZone = $systemTimeZone;
-                $title = Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($event->getType()->sessionTitleFormat, $this);
+                $title = Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($format ?? $event->getType()->sessionTitleFormat, $this);
             } finally {
                 Craft::$app->setTimeZone($appTimeZone);
                 $formatter->timeZone = $formatterTimeZone;
             }
-
-            // The rendered format isn't validated, so keep it within the title column's length
-            $title = mb_substr($title, 0, 255);
-
-            // Direct DB update, as this is `afterSave`
-            Db::update(Table::ELEMENTS_SITES, ['title' => $title], ['elementId' => $this->id, 'siteId' => $this->siteId]);
-
-            $this->title = $title;
         });
+
+        // The rendered format isn't validated, so keep it within the title column's length
+        return mb_substr($title, 0, 255);
+    }
+
+    /**
+     * Stores a title from `renderTitle()` without saving the session. If something else has stored a newer title since this
+     * session was loaded, that one is kept. The session's caches still need to be cleared afterwards.
+     *
+     * @internal
+     */
+    public function replaceTitle(string $title): bool
+    {
+        if ($title === $this->title || !Db::update(Table::ELEMENTS_SITES, ['title' => $title], ['elementId' => $this->id, 'siteId' => $this->siteId, 'title' => $this->title], [], false)) {
+            return false;
+        }
+
+        $this->title = $title;
+
+        return true;
     }
 
     public function getTickets(): TicketCollection
@@ -739,7 +787,7 @@ class Session extends Element implements NestedElementInterface
 
         $view->registerJs($js, $view::POS_END);
 
-        $html = Html::tag('div', null, ['id' => $containerId]);
+        $html = Html::tag('div', null, ['id' => $containerId, ...$this->_getSavedDateAttributes()]);
 
         if ($this->getIsRecurring()) {
             $occurrenceRange = $this->occurrenceRange ?? new OccurrenceRange();
@@ -779,6 +827,57 @@ class Session extends Element implements NestedElementInterface
             // Update the main session, to include a reference to `groupUid` to group with recurring sessions.
             Db::update('{{%events_sessions}}', ['groupUid' => $groupUid], ['id' => $this->id]);
         }
+    }
+
+    /**
+     * Returns what this save does to the session's status switch for each site, indexed by site ID: the new status where the
+     * switch changed, or `null` where it didn't. A session that's off overall shows every switch as off, whatever its sites'
+     * own statuses are, so the two are compared together.
+     *
+     * @internal
+     */
+    public function getSiteStatusChanges(): array
+    {
+        // Turning a session off overall leaves its sites' own statuses alone
+        if (!$this->enabled) {
+            return [];
+        }
+
+        $dirtyAttributes = $this->getDirtyAttributes();
+        $wasEnabled = !in_array('enabled', $dirtyAttributes, true);
+
+        $storedStatuses = (new Query())
+            ->select(['enabled', 'siteId'])
+            ->from(Table::ELEMENTS_SITES)
+            ->where(['elementId' => $this->id])
+            ->indexBy('siteId')
+            ->column();
+
+        $changes = [];
+
+        foreach ($storedStatuses as $siteId => $storedStatus) {
+            $status = $this->getEnabledForSite($siteId);
+
+            if ($status === null) {
+                // Not part of this save. Turning the session on overall brings the site's own status back, so leave it out.
+                if ($wasEnabled) {
+                    $changes[$siteId] = null;
+                }
+
+                continue;
+            }
+
+            // Craft saves the session's other sites after `afterSave()`, so only this site's stored status is already new
+            $oldStatus = (bool)$storedStatus;
+
+            if ($siteId === $this->siteId && in_array('enabledForSite', $dirtyAttributes, true)) {
+                $oldStatus = !$status;
+            }
+
+            $changes[$siteId] = $status !== ($wasEnabled && $oldStatus) ? $status : null;
+        }
+
+        return $changes;
     }
 
     public function getDateSummary(): string
@@ -889,11 +988,26 @@ class Session extends Element implements NestedElementInterface
             $this->title = Craft::t('app', 'New {type}', [
                 'type' => static::lowerDisplayName(),
             ]);
-        } else {
+        } elseif (!$this->trashed || !$this->title) {
+            // Craft validates a trashed session to restore it, then indexes it without saving it, so it keeps its title
             $this->title = sprintf('%s %s', static::displayName(), $this->id);
         }
 
         return parent::beforeValidate();
+    }
+
+    public function afterValidate(): void
+    {
+        parent::afterValidate();
+
+        // Once this session is fine, make sure the other occurrences it's about to change are too
+        if (!$this->propagating && !$this->hasErrors() && $this->occurrenceRange && !$this->occurrenceRange->validateSessions($this)) {
+            foreach ($this->occurrenceRange->getErrors() as $attribute => $errors) {
+                foreach ($errors as $error) {
+                    $this->addError("occurrenceRange.$attribute", $error);
+                }
+            }
+        }
     }
 
     public function beforeSave(bool $isNew): bool
@@ -947,6 +1061,8 @@ class Session extends Element implements NestedElementInterface
             if (!$isNew) {
                 $this->setDirtyAttributes($this->_getChangedRecordAttributes($record));
             }
+
+            $this->_datesChanged = $this->_hasChangedDates($record);
 
             // Save the current ID for later, in this is a draft and there are recurring sessions that need updating
             $currentId = $this->id;
@@ -1042,6 +1158,8 @@ class Session extends Element implements NestedElementInterface
                 }
             }
         } elseif ($owner = $this->getOwner()) {
+            $this->_datesChanged = $this->propagatingFrom instanceof self && $this->propagatingFrom->_datesChanged;
+
             // Each of the session's other sites needs its own title, rendered with the event as it is on that site. Craft can
             // pass the saved site's event, and the live event doesn't have a draft's title while the draft is being applied.
             $source = $this->propagatingFrom instanceof self ? $this->propagatingFrom->getOwner() : null;
@@ -1069,28 +1187,56 @@ class Session extends Element implements NestedElementInterface
             // Check if we should update any other recurring sessions
             $this->occurrenceRange?->updateSessions($this);
 
+            // The title is still the placeholder from validation when a custom range is left to save this session, and it
+            // might not be within the range. Use the title for the dates it now has.
+            if (!$shouldSaveRecord) {
+                $session = self::find()
+                    ->id($this->id)
+                    ->ownerId($ownerId)
+                    ->siteId($this->siteId)
+                    ->status(null)
+                    ->drafts(null)
+                    ->provisionalDrafts(null)
+                    ->one();
+
+                if ($session) {
+                    $session->updateTitle($this->getOwner());
+                    $this->title = $session->title;
+                }
+            }
+
             // Ticket titles include the session's title, which Commerce stores as the ticket's description
             if (!$isNew && !$this->getIsDraft() && !$this->getIsRevision()) {
-                TicketDescriptions::sync(['sessionId' => $this->id, 'siteId' => $this->siteId]);
+                $this->_syncTicketDescriptions = true;
             }
         }
     }
 
+    /**
+     * Checks that the session can be deleted on its own, adding an error if not. Purchased tickets keep their session
+     * and ticket, so a session with any can only go with its event.
+     */
+    public function validatePurchasedTickets(): bool
+    {
+        $count = Events::$plugin->getPurchasedTickets()->getPurchasedTicketElementCountForSession($this->id);
+
+        if ($count) {
+            $this->addError('id', Craft::t('events', 'Couldn’t delete “{title}”, as it has {count, plural, =1{# purchased ticket} other{# purchased tickets}}.', [
+                'title' => (string)$this,
+                'count' => $count,
+            ]));
+
+            return false;
+        }
+
+        return true;
+    }
+
     public function beforeDelete(): bool
     {
-        // Purchased tickets keep their session and ticket, so a session with any can only go with its event. Craft sets
-        // `deletedWithOwner` when it deletes an event's sessions along with the event.
-        if (!$this->deletedWithOwner && $this->id) {
-            $count = Events::$plugin->getPurchasedTickets()->getPurchasedTicketElementCountForSession($this->id);
-
-            if ($count) {
-                $this->addError('id', Craft::t('events', 'Couldn’t delete “{title}”, as it has {count, plural, =1{# purchased ticket} other{# purchased tickets}}.', [
-                    'title' => (string)$this,
-                    'count' => $count,
-                ]));
-
-                return false;
-            }
+        // Craft sets `deletedWithOwner` when it deletes an event's sessions along with the event.
+        if (!$this->deletedWithOwner && $this->id && !$this->validatePurchasedTickets()) {
+            return false;
         }
 
         if (!parent::beforeDelete()) {
@@ -1110,6 +1256,17 @@ class Session extends Element implements NestedElementInterface
         parent::afterRestore();
     }
 
+    public function afterPropagate(bool $isNew): void
+    {
+        parent::afterPropagate($isNew);
+
+        // Tickets read the session on the current site, so wait until a save made on another site has reached it
+        if ($this->_syncTicketDescriptions) {
+            $this->_syncTicketDescriptions = false;
+            TicketDescriptions::sync(['sessionId' => $this->id, 'siteId' => $this->siteId]);
+        }
+    }
+
 
     // Private Methods
     // =========================================================================
@@ -1121,6 +1278,33 @@ class Session extends Element implements NestedElementInterface
     private function _generatesOccurrences(): bool
     {
         return $this->frequency->isRecurring() && (!$this->id || $this->getIsUnpublishedDraft());
+    }
+
+    private function _getSavedDateAttributes(): array
+    {
+        // When a save is refused, the session's own page is shown again with the posted dates. The editor's script counts
+        // changes from the saved ones, so give it any that differ, in the time zone the form shows.
+        $savedDates = SessionRecord::find()
+            ->select(['startDate', 'endDate'])
+            ->where(['id' => $this->id])
+            ->asArray()
+            ->one();
+
+        $timeZone = new DateTimeZone(Craft::$app->getTimeZone());
+        $attributes = [];
+
+        // The form doesn't show seconds
+        $format = fn(?DateTime $date): string => $date ? (clone $date)->setTimezone($timeZone)->format('Y-m-d\TH:i') : '';
+
+        foreach (['startDate' => 'data-saved-start-date', 'endDate' => 'data-saved-end-date'] as $property => $attribute) {
+            $savedDate = $format(DateTimeHelper::toDateTime($savedDates[$property] ?? null) ?: null);
+
+            if ($format($this->$property) !== $savedDate) {
+                $attributes[$attribute] = $savedDate;
+            }
+        }
+
+        return $attributes;
     }
 
     private function _requestModelConfig(Model $model, array $config): array
@@ -1159,12 +1343,13 @@ class Session extends Element implements NestedElementInterface
         $frequency = $this->frequency;
 
         // Weekly repeat days were picked against the start date as it was entered, which can fall on another day in
-        // the time zone the series follows. Move them by the same number of days.
+        // the time zone the series follows. Move them by the same number of days. With a chosen time zone, the date was
+        // entered in the one the series follows, so the days are already right.
         $enteredDay = new DateTime($this->startDate->format('Y-m-d'), new DateTimeZone('UTC'));
         $day = new DateTime((clone $this->startDate)->setTimezone($timeZone)->format('Y-m-d'), new DateTimeZone('UTC'));
         $dayShift = (int)$enteredDay->diff($day)->format('%r%a');
 
-        if ($dayShift && $frequency instanceof frequencies\Weekly) {
+        if ($dayShift && !$this->_timeZone && $frequency instanceof frequencies\Weekly) {
             $weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
             $frequency = clone $frequency;
             $frequency->repeatDays = array_values(array_unique(array_map(static function($repeatDay) use ($weekdays, $dayShift) {
@@ -1172,6 +1357,13 @@ class Session extends Element implements NestedElementInterface
 
                 return $index === false ? $repeatDay : $weekdays[(($index + $dayShift) % 7 + 7) % 7];
             }, $frequency->repeatDays)));
+        }
+
+        // The end date has no time zone picker of its own, so it's a date in the chosen time zone too
+        if ($this->_timeZone && $frequency->repeatEnd->date) {
+            $frequency = clone $frequency;
+            $frequency->repeatEnd = clone $frequency->repeatEnd;
+            $frequency->repeatEnd->date = new DateTime($frequency->repeatEnd->date->format('Y-m-d'), $timeZone);
         }
 
         // Generate from copies of the dates in that time zone, leaving the session's own dates as they are
@@ -1218,6 +1410,36 @@ class Session extends Element implements NestedElementInterface
         if ($eventId !== $source->getOwner()?->getCanonicalId()) {
             $this->groupUid = self::$_duplicateGroupUids[$eventId][$source->groupUid] ??= StringHelper::UUID();
         }
+    }
+
+    /**
+     * Returns whether a session whose title can't be rendered should keep the one it has. Its dates are the only change that
+     * replaces it, as they're all that's left to make a title from.
+     */
+    private function _hasTitleToKeep(): bool
+    {
+        $placeholder = sprintf('%s %s', static::displayName(), $this->id);
+
+        return !$this->isNewForSite && !$this->_datesChanged && !in_array(trim((string)$this->_lastTitle), ['', $placeholder], true);
+    }
+
+    private function _hasChangedDates(SessionRecord $record): bool
+    {
+        return $record->startDate !== Db::prepareDateForDb($this->startDate)
+            || $record->endDate !== Db::prepareDateForDb($this->endDate)
+            || (bool)$record->allDay !== (bool)$this->allDay;
+    }
+
+    private function _logTitleFormatError(EventType $eventType, string $reason): void
+    {
+        // Many sessions can be saved at once, so log each format once per request
+        if (isset(self::$_failedTitleFormats[$eventType->id][$eventType->sessionTitleFormat])) {
+            return;
+        }
+
+        self::$_failedTitleFormats[$eventType->id][$eventType->sessionTitleFormat] = true;
+
+        Events::error("Couldn’t render the Session Title Format “{$eventType->sessionTitleFormat}” for the event type “{$eventType->name}”: {$reason}");
     }
 
 
@@ -1311,7 +1533,8 @@ class Session extends Element implements NestedElementInterface
         $view->registerDeltaName('capacity');
         $view->setIsDeltaRegistrationActive($isDeltaRegistrationActive);
 
-        $autoCapacity = $this->capacity === null || $this->capacity === '';
+        $capacity = $this->getIntegerForInput('capacity');
+        $autoCapacity = $capacity === null || $capacity === '';
 
         $fields[] = Cp::textFieldHtml([
             'attribute' => 'session-capacity',
@@ -1320,7 +1543,7 @@ class Session extends Element implements NestedElementInterface
             'instructions' => Craft::t('events', 'Optional shared capacity for this session across all ticket types. Leave as auto to use ticket type capacity only.'),
             'id' => 'session-capacity',
             'name' => 'capacity',
-            'value' => $this->capacity,
+            'value' => $capacity,
             'placeholder' => $autoCapacity ? Craft::t('events', 'auto') : '',
             'class' => $autoCapacity ? 'disabled' : '',
             'disabled' => $static,
@@ -1400,16 +1623,31 @@ class Session extends Element implements NestedElementInterface
 
         $view->registerAssetBundle(SessionIndexAsset::class);
 
-        $view->registerJsWithVars(fn($id, $sessionId, $redirect) => <<<JS
+        // A session with purchased tickets can't be deleted, so say so before anything is, as Craft's own delete does
+        $purchasedCounts = Events::$plugin->getPurchasedTickets()->getPurchasedTicketElementCountsForSeries($this);
+        $purchasedCount = $purchasedCounts[$this->id] ?? 0;
+
+        $view->registerJsWithVars(fn($id, $sessionId, $siteId, $redirect, $occurrenceNotice, $seriesNotice) => <<<JS
             $('#' + $id).on('activate', () => {
                 new Craft.Events.DeleteSessionModal($sessionId, {
+                    siteId: $siteId,
                     redirect: $redirect,
+                    occurrenceNotice: $occurrenceNotice,
+                    seriesNotice: $seriesNotice,
                 });
             });
         JS, [
             $view->namespaceInputId($deleteId),
             $this->id,
+            $this->siteId,
             Craft::$app->getSecurity()->hashData(ElementHelper::postEditUrl($this)),
+            $purchasedCount ? Craft::t('events', '{count, plural, =1{# purchased ticket is} other{# purchased tickets are}} for {sessions, plural, =1{this session} other{these sessions}}. A session with purchased tickets can only be deleted with its event.', [
+                'count' => $purchasedCount,
+                'sessions' => 1,
+            ]) : null,
+            $purchasedCounts ? Craft::t('events', '{count, plural, =1{# session in this series has purchased tickets, so it won’t be deleted.} other{# sessions in this series have purchased tickets, so they won’t be deleted.}}', [
+                'count' => count($purchasedCounts),
+            ]) : null,
         ]);
 
         return $items;
