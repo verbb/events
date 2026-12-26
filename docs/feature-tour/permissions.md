@@ -17,11 +17,13 @@ Each event type gets its own set of permissions, generated from the event types 
 | View sessions | See the sessions of this type's events. |
 | Create sessions | Add sessions to this type's events, and duplicate them together with **Edit sessions**. |
 | Edit sessions | Save changes to existing sessions. |
-| Delete sessions | Delete sessions. |
+| Delete sessions | Delete sessions, together with **Edit sessions** on Craft 5.12.8 and later. |
 | View ticket types | See the ticket types of this type's events. |
 | Create ticket types | Add ticket types to this type's events, and duplicate them together with **Edit ticket types**. |
 | Edit ticket types | Save changes to existing ticket types. |
-| Delete ticket types | Delete ticket types. |
+| Delete ticket types | Delete ticket types, together with **Edit ticket types** on Craft 5.12.8 and later. |
+
+On Craft 5.12.8 and later, creating, editing, duplicating, restoring and deleting the sessions and ticket types of an existing event also needs **Edit events**. Craft counts them as part of the event, and won't save them for someone who can't save the event itself. Someone without it can still view them. If you have people who manage sessions or ticket types without **Edit events**, give it to them when you update Craft, keeping in mind that it lets them change the event too. It isn't needed for the draft of a new event that hasn't been created yet.
 
 Everything for an event type is nested under its **View “{type}” events** permission. **View sessions** and **View ticket types** are nested again, with their create, edit and delete permissions below them. Element indexes for events, sessions, ticket types and tickets only include the event types a person can view and, on a multi-site install, the sites they can edit.
 

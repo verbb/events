@@ -5,6 +5,7 @@ use verbb\events\Events;
 use verbb\events\elements\Event;
 use verbb\events\elements\TicketType;
 use verbb\events\helpers\Gql as GqlHelper;
+use verbb\events\helpers\NestedElementPermissions;
 
 use Craft;
 use craft\base\GqlInlineFragmentFieldInterface;
@@ -42,7 +43,10 @@ class TicketTypes extends Component
         $eventTypeIds = [];
 
         foreach (Events::$plugin->getEventTypes()->getAllEventTypes() as $eventType) {
-            if ($user->can("events-editTicketTypes:{$eventType->uid}")) {
+            if (
+                $user->can("events-editTicketTypes:{$eventType->uid}") &&
+                (!NestedElementPermissions::requiresOwner() || $user->can("events-editEvents:{$eventType->uid}"))
+            ) {
                 $eventTypeIds[] = $eventType->id;
             }
         }

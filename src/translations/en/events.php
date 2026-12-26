@@ -61,6 +61,8 @@ return [
   'Create events' => 'Create events',
   'Create sessions' => 'Create sessions',
   'Create ticket types' => 'Create ticket types',
+  'Creating, editing and deleting sessions of existing events also needs “Edit events”.' => 'Creating, editing and deleting sessions of existing events also needs “Edit events”.',
+  'Creating, editing and deleting ticket types of existing events also needs “Edit events”.' => 'Creating, editing and deleting ticket types of existing events also needs “Edit events”.',
   'Current and upcoming' => 'Current and upcoming',
   'Customer' => 'Customer',
   'Customer First Name' => 'Customer First Name',

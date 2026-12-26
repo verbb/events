@@ -25,7 +25,7 @@ class EventMcpTools
 
     #[McpTool(
         name: 'events_event_types_list',
-        description: 'Lists the Events event types whose events the user can view, with the IDs and handles the elements_* tools take for events and sessions, and what the user can do with each.',
+        description: 'Lists the Events event types whose events the user can view, with the IDs and handles the elements_* tools take for events and sessions, and which of its permissions the user has. On Craft 5.12.8 and later, creating, editing and deleting sessions of an existing event needs editEvents as well.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
     public function listEventTypes(): array

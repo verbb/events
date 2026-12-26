@@ -11,6 +11,7 @@
 ### Changed
 - The ticket picker on purchased tickets now opens on tickets for current and upcoming sessions. Tickets for past sessions are still under “All tickets”. ([#202](https://github.com/verbb/events/issues/202))
 - Ticket types deleted while editing a live event are now deleted when the event is saved, rather than straight away.
+- On Craft 5.12.8 and later, creating, editing, duplicating, restoring and deleting the sessions and ticket types of existing events now needs the “Edit events” permission. Craft already refuses to save them without it, but the control panel still offered to. Give “Edit events” to users who only manage sessions or ticket types.
 - Improved the performance of ticket listings when a catalog pricing rule changes the regular price.
 
 ### Fixed
@@ -18,6 +19,7 @@
 - Fixed deleting a session or ticket type from an event draft also deleting it from the live event. It’s now deleted from the live event when the draft is applied.
 - Fixed applying an event draft, or saving unsaved edits, putting back an older Capacity, Post Date or Expiry Date when they’d since been changed on the live event. Check these fields before applying drafts that were open during the update.
 - Fixed an error when opening or applying an event draft, or an event with unsaved changes, after a session had been added to the live event. Drafts that were already affected can be opened again.
+- Fixed changing the Session Title Format, or resaving sessions or ticket types, moving their event’s Date Updated back on Craft 5.12.0 to 5.12.8. Applying an older event draft could then overwrite newer changes to the live event.
 - Fixed changes to several occurrences of a recurring session removing or sharing the other occurrences’ Matrix, Addresses and Content Block content, or entries in their CKEditor fields.
 - Fixed partial refunds cancelling tickets that were still paid for, such as when the refunded ticket had already been cancelled, its line item had been removed, or the order had been refunded before.
 - Fixed tickets keeping the old price or name in Commerce when a ticket type, session, event or the Ticket Title Format was changed while ticket updates were running.

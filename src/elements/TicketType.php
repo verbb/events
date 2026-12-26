@@ -3,8 +3,10 @@ namespace verbb\events\elements;
 
 use verbb\events\Events;
 use verbb\events\elements\db\TicketTypeQuery;
+use verbb\events\elements\traits\EventElementTrait;
 use verbb\events\elements\traits\IntegerInputTrait;
 use verbb\events\elements\traits\PurchasedTicketTrait;
+use verbb\events\helpers\NestedElementPermissions;
 use verbb\events\helpers\TicketDescriptions;
 use verbb\events\helpers\TicketHelper;
 use verbb\events\helpers\TicketPurchasableStoreSync;
@@ -235,6 +237,7 @@ class TicketType extends Element implements NestedElementInterface
     // Traits
     // =========================================================================
 
+    use EventElementTrait;
     use IntegerInputTrait;
     use PurchasedTicketTrait;
 
@@ -304,11 +307,9 @@ class TicketType extends Element implements NestedElementInterface
             return false;
         }
 
-        if (!$this->id || $this->getIsUnpublishedDraft()) {
-            return $user->can("events-createTicketTypes:{$eventType->uid}");
-        }
+        $permission = !$this->id || $this->getIsUnpublishedDraft() ? 'events-createTicketTypes' : 'events-editTicketTypes';
 
-        return $user->can("events-editTicketTypes:{$eventType->uid}");
+        return $user->can("$permission:{$eventType->uid}") && NestedElementPermissions::canChangeOwners($this, $user);
     }
 
     public function canDelete(User $user): bool
@@ -329,7 +330,7 @@ class TicketType extends Element implements NestedElementInterface
             return false;
         }
 
-        return $user->can("events-deleteTicketTypes:{$eventType->uid}");
+        return $user->can("events-deleteTicketTypes:{$eventType->uid}") && $this->_canDeleteFromOwner($user);
     }
 
     public function canDuplicate(User $user): bool
@@ -347,7 +348,8 @@ class TicketType extends Element implements NestedElementInterface
         }
 
         return $user->can("events-createTicketTypes:{$eventType->uid}") &&
-            $user->can("events-editTicketTypes:{$eventType->uid}");
+            $user->can("events-editTicketTypes:{$eventType->uid}") &&
+            NestedElementPermissions::canChangeOwners($this, $user);
     }
 
     public function canDuplicateAsDraft(User $user): bool
@@ -364,7 +366,8 @@ class TicketType extends Element implements NestedElementInterface
             return false;
         }
 
-        return $user->can("events-createTicketTypes:{$eventType->uid}");
+        return $user->can("events-createTicketTypes:{$eventType->uid}") &&
+            NestedElementPermissions::canChangeOwners($this, $user);
     }
 
     public function behaviors(): array
@@ -710,11 +713,15 @@ class TicketType extends Element implements NestedElementInterface
             $this->fieldLayoutId = $eventType->ticketTypeFieldLayoutId;
         }
 
+        $this->_beforeResave();
+
         return parent::beforeSave($isNew);
     }
 
     public function afterSave(bool $isNew): void
     {
+        $this->_afterResave();
+
         $ownerId = $this->getOwnerId();
 
         if (!$this->propagating) {

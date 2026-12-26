@@ -9,10 +9,12 @@ use verbb\events\base\FrequencyInterface;
 use verbb\events\elements\actions\DeleteSessions;
 use verbb\events\elements\db\SessionQuery;
 use verbb\events\elements\deletionblockers\PurchasedTicketsBlocker;
+use verbb\events\elements\traits\EventElementTrait;
 use verbb\events\elements\traits\IntegerInputTrait;
 use verbb\events\elements\traits\PurchasedTicketTrait;
 use verbb\events\fieldlayoutelements\SessionStartDateTimeField;
 use verbb\events\frequencies;
+use verbb\events\helpers\NestedElementPermissions;
 use verbb\events\helpers\TicketDescriptions;
 use verbb\events\helpers\TimeZones;
 use verbb\events\models\EventType;
@@ -253,6 +255,7 @@ class Session extends Element implements NestedElementInterface
     // Traits
     // =========================================================================
 
+    use EventElementTrait;
     use IntegerInputTrait;
     use PurchasedTicketTrait;
 
@@ -346,11 +349,9 @@ class Session extends Element implements NestedElementInterface
             return false;
         }
 
-        if (!$this->id || $this->getIsUnpublishedDraft()) {
-            return $user->can("events-createSessions:{$eventType->uid}");
-        }
+        $permission = !$this->id || $this->getIsUnpublishedDraft() ? 'events-createSessions' : 'events-editSessions';
 
-        return $user->can("events-editSessions:{$eventType->uid}");
+        return $user->can("$permission:{$eventType->uid}") && NestedElementPermissions::canChangeOwners($this, $user);
     }
 
     public function canDelete(User $user): bool
@@ -371,7 +372,7 @@ class Session extends Element implements NestedElementInterface
             return false;
         }
 
-        return $user->can("events-deleteSessions:{$eventType->uid}");
+        return $user->can("events-deleteSessions:{$eventType->uid}") && $this->_canDeleteFromOwner($user);
     }
 
     public function canDuplicate(User $user): bool
@@ -389,7 +390,8 @@ class Session extends Element implements NestedElementInterface
         }
 
         return $user->can("events-createSessions:{$eventType->uid}") &&
-            $user->can("events-editSessions:{$eventType->uid}");
+            $user->can("events-editSessions:{$eventType->uid}") &&
+            NestedElementPermissions::canChangeOwners($this, $user);
     }
 
     public function canDuplicateAsDraft(User $user): bool
@@ -406,7 +408,8 @@ class Session extends Element implements NestedElementInterface
             return false;
         }
 
-        return $user->can("events-createSessions:{$eventType->uid}");
+        return $user->can("events-createSessions:{$eventType->uid}") &&
+            NestedElementPermissions::canChangeOwners($this, $user);
     }
 
     public function safeAttributes()
@@ -1037,11 +1040,15 @@ class Session extends Element implements NestedElementInterface
             $this->capacity = null;
         }
 
+        $this->_beforeResave();
+
         return parent::beforeSave($isNew);
     }
 
     public function afterSave(bool $isNew): void
     {
+        $this->_afterResave();
+
         $ownerId = $this->getOwnerId();
 
         if (!$this->propagating) {
