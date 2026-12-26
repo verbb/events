@@ -132,12 +132,16 @@ try {
     $check($content == [$bothName => 'Casey', $bothAge => '7'], 'Both fields move when both are in the current layout: ' . json_encode($content));
     $check($warnings() === '', 'Nothing is logged when every value has moved: ' . $warnings());
 
-    // A purchased ticket whose ticket type has gone.
-    $typeId = (new Query())->select(['ticketTypeId'])->from('{{%events_purchased_tickets}}')->where(['id' => $purchase['id']])->scalar();
+    // A purchased ticket whose ticket type was permanently deleted, then its event.
+    $links = (new Query())->select(['ticketTypeId', 'eventId'])->from('{{%events_purchased_tickets}}')->where(['id' => $purchase['id']])->one();
     Db::update('{{%events_purchased_tickets}}', ['ticketTypeId' => null], ['id' => $purchase['id']]);
-    $check($migrate([$legacyName => 'Casey']) == [$legacyName => 'Casey'], 'A purchased ticket with no ticket type is left alone.');
-    $check(preg_match("/\\b{$purchase['id']}\\b/", $skipped()) === 1, 'A purchased ticket with no ticket type is logged: ' . $skipped());
-    Db::update('{{%events_purchased_tickets}}', ['ticketTypeId' => $typeId], ['id' => $purchase['id']]);
+    $content = $migrate([$legacyName => 'Casey', $legacyAge => '7']);
+    $check($content == [$bothName => 'Casey', $bothAge => '7'], 'Values move for a purchased ticket with no ticket type: ' . json_encode($content));
+    $check(preg_match("/\\b{$purchase['id']}\\b/", $skipped()) === 0, 'A purchased ticket with no ticket type isn’t logged: ' . $skipped());
+    Db::update('{{%events_purchased_tickets}}', ['eventId' => null], ['id' => $purchase['id']]);
+    $check($migrate([$legacyName => 'Casey']) == [$legacyName => 'Casey'], 'A purchased ticket with no event is left alone.');
+    $check(preg_match("/\\b{$purchase['id']}\\b/", $skipped()) === 1, 'A purchased ticket with no event is logged: ' . $skipped());
+    Db::update('{{%events_purchased_tickets}}', $links, ['id' => $purchase['id']]);
 
     // A purchased ticket that isn't from Events 2.
     Db::update('{{%events_purchased_tickets}}', ['legacyTicketId' => null], ['id' => $purchase['id']]);

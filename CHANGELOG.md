@@ -22,8 +22,9 @@
 
 ### Fixed
 - Fixed a high-severity SQL injection vulnerability affecting sites with Craft’s MCP server enabled.
-- Fixed the Events 2 upgrade only keeping one ticket type’s custom fields for each event type, which hid attendee details on purchased tickets. Updating restores details for fields that are still in the event type’s field layout. Any it can’t restore are listed in Craft’s logs, so check those before resaving purchased tickets, as that removes the details for good.
+- Fixed the Events 2 upgrade only keeping one ticket type’s custom fields for each event type, which hid attendee details on purchased tickets. Updating restores details for fields that are still in the event type’s field layout. Any it can’t restore are listed in Craft’s logs, so check those before resaving or editing purchased tickets, as that removes the details for good.
 - Fixed attendee details missing from purchased tickets upgraded from Events 2 with Events 3.0.20 or earlier.
+- Fixed purchased tickets losing their attendee details once Craft permanently deletes a deleted ticket type, which is after 30 days by default. The details no longer showed, and resaving the purchased ticket removed them for good. Any that were removed can’t be restored.
 - Fixed ticket queries with the `hasEvent` param, and GraphQL ticket queries, returning nothing on secondary sites.
 - Fixed deleting a session or ticket type from an event draft also deleting it from the live event. It’s now deleted from the live event when the draft is applied.
 - Fixed applying an event draft, or saving unsaved edits, putting back an older Capacity, Post Date or Expiry Date when they’d since been changed on the live event. Check these fields before applying drafts that were open during the update.

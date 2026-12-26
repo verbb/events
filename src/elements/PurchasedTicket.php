@@ -10,6 +10,7 @@ use verbb\events\helpers\ParentElements;
 use verbb\events\helpers\PurchasedTicketOrders;
 use verbb\events\helpers\TicketCapacity;
 use verbb\events\helpers\TicketFormats;
+use verbb\events\models\EventType;
 use verbb\events\records\PurchasedTicket as PurchasedTicketRecord;
 
 use Craft;
@@ -347,6 +348,7 @@ class PurchasedTicket extends Element
     private ?Order $_order = null;
     private ?PurchasedTicketOrders $_sharedOrders = null;
     private TicketType|false|null $_fieldLayoutTicketType = null;
+    private array $_eventTypeIds = [];
     private array $_storedReservation = [];
 
 
@@ -399,28 +401,30 @@ class PurchasedTicket extends Element
 
     public function getFieldLayout(): ?FieldLayout
     {
-        // Fall back to a ticket type that's in the trash or only on another site. Craft saves an element's content from
-        // its field layout, so without one a resave would wipe the values captured at checkout.
-        if ($ticketType = $this->getTicketType() ?? $this->_getFieldLayoutTicketType()) {
-            if ($ticketTypeFieldLayout = $ticketType->getFieldLayout()) {
-                // Return a new field layout for just the custom fields
-                $fields = $ticketTypeFieldLayout->getCustomFieldElements();
+        // Fall back to a ticket type that's in the trash or only on another site, then to the event type, which has the
+        // field layout for all of its ticket types. A permanently deleted ticket type leaves no ID behind. Craft saves an
+        // element's content from its field layout, so without one a resave would wipe the values captured at checkout.
+        $ticketType = $this->getTicketType() ?? $this->_getFieldLayoutTicketType();
+        $ticketTypeFieldLayout = $ticketType ? $ticketType->getFieldLayout() : $this->_findEventType()?->getTicketTypeFieldLayout();
 
-                $fieldLayout = new FieldLayout([
-                    'type' => self::class,
-                ]);
-
-                // Populate the field layout
-                $tab1 = new FieldLayoutTab(['name' => 'Content']);
-                $tab1->setLayout($fieldLayout);
-                $tab1->setElements($fields);
-                $fieldLayout->setTabs([$tab1]);
-
-                return $fieldLayout;
-            }
+        if (!$ticketTypeFieldLayout) {
+            return null;
         }
 
-        return null;
+        // Return a new field layout for just the custom fields
+        $fields = $ticketTypeFieldLayout->getCustomFieldElements();
+
+        $fieldLayout = new FieldLayout([
+            'type' => self::class,
+        ]);
+
+        // Populate the field layout
+        $tab1 = new FieldLayoutTab(['name' => 'Content']);
+        $tab1->setLayout($fieldLayout);
+        $tab1->setElements($fields);
+        $fieldLayout->setTabs([$tab1]);
+
+        return $fieldLayout;
     }
 
     public function setFieldValuesFromRequest(string $paramNamespace = ''): void
@@ -716,24 +720,7 @@ class PurchasedTicket extends Element
 
     public function getGqlTypeName(): string
     {
-        $eventType = null;
-
-        try {
-            $eventType = $this->getEvent()?->getType();
-        } catch (Exception) {
-        }
-
-        // A trashed event, or one that isn't on this site, doesn't load, but its purchased tickets still belong to its
-        // event type, which is what GraphQL types are registered for
-        if (!$eventType && $this->eventId) {
-            $typeId = (new Query())
-                ->select(['typeId'])
-                ->from('{{%events_events}}')
-                ->where(['id' => $this->eventId])
-                ->scalar();
-
-            $eventType = $typeId ? Events::$plugin->getEventTypes()->getEventTypeById((int)$typeId) : null;
-        }
+        $eventType = $this->_findEventType();
 
         return $eventType ? static::gqlTypeNameByContext($eventType) : 'PurchasedTicket';
     }
@@ -1123,6 +1110,39 @@ class PurchasedTicket extends Element
         }
 
         return $this->_fieldLayoutTicketType ?: null;
+    }
+
+    /**
+     * Returns the event type, even when the event doesn't load because it's in the trash. Its purchased tickets still use the
+     * event type's GraphQL type and field layout.
+     */
+    private function _findEventType(): ?EventType
+    {
+        if (!$this->eventId || !isset($this->_eventTypeIds[$this->eventId])) {
+            try {
+                if ($eventType = $this->getEvent()?->getType()) {
+                    return $eventType;
+                }
+            } catch (Exception) {
+            }
+
+            if (!$this->eventId) {
+                return null;
+            }
+
+            // A list loads these together
+            $event = ParentElements::getUnavailable(Event::class, $this->eventId);
+
+            $this->_eventTypeIds[$this->eventId] = (int)($event !== false ? $event?->typeId : (new Query())
+                ->select(['typeId'])
+                ->from('{{%events_events}}')
+                ->where(['id' => $this->eventId])
+                ->scalar());
+        }
+
+        $typeId = $this->_eventTypeIds[$this->eventId];
+
+        return $typeId ? Events::$plugin->getEventTypes()->getEventTypeById($typeId) : null;
     }
 
     private function _getCustomerFirstName(): ?string

@@ -34,11 +34,12 @@ class m261225_000300_move_upgraded_field_values extends Migration
         }
 
         $ticketTypes = (new Query())
-            ->select(['purchasedTickets.ticketTypeId', 'eventTypes.ticketTypeFieldLayoutId', 'eventTypes.handle'])
+            ->select(['purchasedTickets.ticketTypeId', 'eventId' => 'events.id', 'eventTypes.ticketTypeFieldLayoutId', 'eventTypes.handle'])
             ->distinct()
             ->from(['purchasedTickets' => '{{%events_purchased_tickets}}'])
-            ->innerJoin(['ticketTypes' => '{{%events_ticket_types}}'], '[[ticketTypes.id]] = [[purchasedTickets.ticketTypeId]]')
-            ->innerJoin(['events' => '{{%events_events}}'], '[[events.id]] = [[ticketTypes.primaryOwnerId]]')
+            ->leftJoin(['ticketTypes' => '{{%events_ticket_types}}'], '[[ticketTypes.id]] = [[purchasedTickets.ticketTypeId]]')
+            // One whose ticket type was permanently deleted still has its event
+            ->innerJoin(['events' => '{{%events_events}}'], '[[events.id]] = COALESCE([[ticketTypes.primaryOwnerId]], [[purchasedTickets.eventId]])')
             ->innerJoin(['eventTypes' => '{{%events_event_types}}'], '[[eventTypes.id]] = [[events.typeId]]')
             ->where(['not', ['purchasedTickets.legacyTicketId' => null]])
             ->all();
@@ -49,7 +50,7 @@ class m261225_000300_move_upgraded_field_values extends Migration
             $uids = $this->_getFieldUids($ticketType['ticketTypeFieldLayoutId']);
             $oldHandles = array_diff_key($legacyHandles, array_flip($uids));
 
-            foreach ($this->_getContent($ticketType['ticketTypeId']) as $id => $content) {
+            foreach ($this->_getContent($ticketType['ticketTypeId'], $ticketType['eventId']) as $id => $content) {
                 $newContent = $content;
 
                 foreach (array_intersect_key($oldHandles, $content) as $uid => $handle) {
@@ -74,19 +75,19 @@ class m261225_000300_move_upgraded_field_values extends Migration
         // The upgrade used to leave out fields that only some of the ticket types had. Adding one back is up to an admin
         foreach ($hidden as $eventType => $fields) {
             foreach ($fields as $field => $count) {
-                Craft::warning("The ticket type field layout of the “{$eventType}” event type doesn’t have the “{$field}” field, but purchased tickets from Events 2 have values for it ({$count} found). They’re still stored, but resaving the purchased tickets removes them.", __METHOD__);
+                Craft::warning("The ticket type field layout of the “{$eventType}” event type doesn’t have the “{$field}” field, but purchased tickets from Events 2 have values for it ({$count} found). They’re still stored, but resaving or editing the purchased tickets removes them.", __METHOD__);
             }
         }
 
-        // Such as when an admin has deleted the ticket type since, so nothing says which fields these had
+        // Without its event, there's no telling which field layout a purchased ticket uses
         $query = (new Query())
             ->select(['id'])
             ->from('{{%events_purchased_tickets}}')
-            ->where(['ticketTypeId' => null])
+            ->where(['ticketTypeId' => null, 'eventId' => null])
             ->andWhere(['not', ['legacyTicketId' => null]]);
 
         foreach (array_chunk($query->column(), 500) as $ids) {
-            Craft::warning('Skipped moving the field values of purchased tickets from Events 2 that no longer have a ticket type: ' . implode(', ', $ids) . '.', __METHOD__);
+            Craft::warning('Skipped moving the field values of purchased tickets from Events 2 whose event no longer exists: ' . implode(', ', $ids) . '.', __METHOD__);
         }
 
         Craft::$app->getElements()->invalidateCachesForElementType(PurchasedTicket::class);
@@ -117,13 +118,13 @@ class m261225_000300_move_upgraded_field_values extends Migration
         return $uids;
     }
 
-    private function _getContent(int|string $ticketTypeId): array
+    private function _getContent(int|string|null $ticketTypeId, int|string $eventId): array
     {
         $content = (new Query())
             ->select(['elementsSites.id', 'elementsSites.content'])
             ->from(['elementsSites' => Table::ELEMENTS_SITES])
             ->innerJoin(['purchasedTickets' => '{{%events_purchased_tickets}}'], '[[purchasedTickets.id]] = [[elementsSites.elementId]]')
-            ->where(['purchasedTickets.ticketTypeId' => $ticketTypeId])
+            ->where($ticketTypeId ? ['purchasedTickets.ticketTypeId' => $ticketTypeId] : ['purchasedTickets.ticketTypeId' => null, 'purchasedTickets.eventId' => $eventId])
             ->andWhere(['not', ['purchasedTickets.legacyTicketId' => null]])
             ->andWhere(['not', ['elementsSites.content' => null]])
             ->pairs();

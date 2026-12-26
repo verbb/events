@@ -132,17 +132,18 @@ class PurchasedTicketsController extends Controller
 
         // Update the relations, just in case
         if ($ticket = $purchasedTicket->getTicket()) {
-            $purchasedTicket->eventId = $ticket->eventId;
-            $purchasedTicket->setEvent($ticket->getEvent());
-            $purchasedTicket->sessionId = $ticket->sessionId;
-            $purchasedTicket->setSession($ticket->getSession());
-
-            if ($purchasedTicket->ticketTypeId && $purchasedTicket->ticketTypeId !== $ticket->typeId) {
+            // Do this before the event changes. If its ticket type was permanently deleted, the old event has its field layout.
+            if ($purchasedTicket->id && $purchasedTicket->ticketTypeId !== $ticket->typeId) {
                 $this->_moveToTicketType($purchasedTicket, $ticket);
             } else {
                 $purchasedTicket->ticketTypeId = $ticket->typeId;
                 $purchasedTicket->setFieldValuesFromRequest('fields');
             }
+
+            $purchasedTicket->eventId = $ticket->eventId;
+            $purchasedTicket->setEvent($ticket->getEvent());
+            $purchasedTicket->sessionId = $ticket->sessionId;
+            $purchasedTicket->setSession($ticket->getSession());
         } else {
             $purchasedTicket->setFieldValuesFromRequest('fields');
         }

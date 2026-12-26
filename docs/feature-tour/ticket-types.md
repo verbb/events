@@ -27,3 +27,8 @@ The **Available From** and **Available To** settings let you define when tickets
 This is particularly useful for things like early bird tickets, limited-time offers, or tickets that go on sale at a specific time (e.g., concert presales).
 
 These dates apply to every session of the event. While **Stop Sales When Sessions End** is on under Settings → Events → Tickets, each session’s tickets also stop selling once that session has ended, such as past occurrences of a recurring class. See [stopSalesWhenSessionsEnd](docs:get-started/configuration#stopsaleswhensessionsend).
+
+## Deleting Ticket Types
+You can delete a ticket type that has purchased tickets. They stay valid, keep their seats, and keep the details captured in the ticket type’s custom fields, such as an attendee’s name. That’s still the case once Craft permanently deletes the ticket type, which is after 30 days by default, as set by [softDeleteDuration](https://craftcms.com/docs/5.x/reference/config/general.html#softdeleteduration).
+
+The purchased tickets no longer show which ticket type they were for.

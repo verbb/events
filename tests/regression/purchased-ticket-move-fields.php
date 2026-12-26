@@ -144,7 +144,23 @@ try {
     $check(!$moved->getFieldValue('moveFieldsMixed')->value && !str_contains($content($id), 'Free text'), 'A value must not go to a different type of field that has the same handle.');
     $check($moved->getFieldValue('moveFieldsNew') === null, 'A field only the new event type has must be empty.');
 
+    $movedId = $id;
+
+    // The same move once its ticket type was permanently deleted, which leaves the purchased ticket without one.
+    foreach ([[$seat, 'another event type'], [$premium, 'the same event type']] as [$ticket, $label]) {
+        $id = $purchase();
+        $app->db->createCommand()->update('{{%events_purchased_tickets}}', ['ticketTypeId' => null, 'ticketId' => null], ['id' => $id])->execute();
+        $check($load($id)->getFieldValue('moveFieldsName') === 'Sam', 'A purchased ticket without a ticket type must have its attendee details.');
+        $check($post($id, $ticket, ['moveFieldsName' => 'Sam Smith'] + array_diff_key($values, ['moveFieldsNote' => true])) === null, "A move from a deleted ticket type to $label must save.");
+        $deleted = $load($id);
+        $check($deleted->eventId === $ticket->eventId && $deleted->sessionId === $ticket->sessionId && $deleted->ticketTypeId === $ticket->typeId, "A purchased ticket without a ticket type must be on the ticket from $label.");
+        $check($deleted->getFieldValue('moveFieldsName') === 'Sam Smith' && $deleted->getFieldValue('moveFieldsNote') === 'Aisle', "A move from a deleted ticket type to $label must keep the attendee details: " . $content($id));
+        $mixed = $deleted->getFieldValue('moveFieldsMixed');
+        $check($ticket === $seat ? !$mixed->value && !str_contains($content($id), 'Free text') : $mixed === 'Free text', "A move from a deleted ticket type to $label must only keep a value in the same type of field: " . $content($id));
+    }
+
     // Saving it again, and moving it back.
+    $id = $movedId;
     $check($post($id, null, ['moveFieldsName' => 'Sam Smith', 'moveFieldsNew' => 'Tea']) === null, 'The moved ticket must save.');
     $check($load($id)->getFieldValue('moveFieldsName') === 'Sam Smith' && $load($id)->getFieldValue('moveFieldsNew') === 'Tea', 'Saving a moved ticket must keep its values.');
     $check($post($id, $standard, ['moveFieldsName' => 'Sam Smith', 'moveFieldsNote' => 'Aisle']) === null, 'The ticket must move back.');
