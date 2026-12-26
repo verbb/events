@@ -4,7 +4,6 @@ namespace verbb\events\services;
 use verbb\events\Events;
 use verbb\events\elements\PurchasedTicket;
 use verbb\events\elements\Ticket;
-use verbb\events\helpers\TicketLineItems;
 
 use Craft;
 use craft\helpers\Assets;
@@ -39,22 +38,6 @@ class Tickets extends Component
         $settings = Events::$plugin->getSettings();
 
         try {
-            // Don't proceed further if there's no voucher in this order
-            $hasVoucher = false;
-
-            foreach ($order->lineItems as $lineItem) {
-                if (TicketLineItems::getTicket($lineItem)) {
-                    $hasVoucher = true;
-
-                    break;
-                }
-            }
-
-            // No voucher in the order?
-            if (!$hasVoucher) {
-                return;
-            }
-
             // Check this is an email we want to attach the voucher PDF to
             $matchedEmail = $settings->attachPdfToEmails[$commerceEmail->uid] ?? null;
 

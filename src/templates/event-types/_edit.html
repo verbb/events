@@ -12,11 +12,12 @@
 {% set selectedTab = 'eventTypeSettings' %}
 {% import '_includes/forms' as forms %}
 
+{# A save can be refused for a layout on another tab, so mark the tab that has the error #}
 {% set tabs = {
     eventTypeSettings: { label: 'Settings' | t('app'), url: '#event-type-settings' },
-    eventFields: { label: 'Event Fields' | t('events'), url: '#event-fields' },
-    sessionFields: { label: 'Session Fields' | t('events'), url: '#session-fields' },
-    ticketFields: { label: 'Ticket Type Fields' | t('events'), url: '#ticket-type-fields' },
+    eventFields: { label: 'Event Fields' | t('events'), url: '#event-fields', class: eventType.hasErrors('fieldLayout.*') ? 'error' },
+    sessionFields: { label: 'Session Fields' | t('events'), url: '#session-fields', class: eventType.hasErrors('sessionFieldLayout.*') ? 'error' },
+    ticketFields: { label: 'Ticket Type Fields' | t('events'), url: '#ticket-type-fields', class: eventType.hasErrors('ticketFieldLayout.*') ? 'error' },
 } %}
 
 {% block blockContent %}

@@ -10,12 +10,14 @@ use verbb\events\events\CustomizeTicketSnapshotFieldsEvent;
 use verbb\events\helpers\TicketHelper;
 use verbb\events\helpers\ParentElements;
 use verbb\events\helpers\TicketCapacity;
+use verbb\events\helpers\TicketFormats;
 use verbb\events\helpers\TicketPurchasableStoreSync;
 use verbb\events\records\Ticket as TicketRecord;
 
 use Craft;
 use craft\base\Element;
 use craft\db\Query;
+use craft\db\Table;
 use craft\helpers\App;
 use craft\helpers\ArrayHelper;
 use craft\helpers\DateTimeHelper;
@@ -222,7 +224,7 @@ class Ticket extends Purchasable
                 $this->title = mb_substr($this->getDescription(), 0, 255);
 
                 if (!$this->sku && $eventType->ticketSkuFormat) {
-                    $this->sku = Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($eventType->ticketSkuFormat, $this);
+                    $this->sku = $this->_renderSku($eventType->ticketSkuFormat);
                 }
             } catch (Throwable $e) {
             }
@@ -260,7 +262,7 @@ class Ticket extends Purchasable
     {
         if ($eventType = $this->getEvent()?->getType()) {
             try {
-                return Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($eventType->ticketTitleFormat, $this);
+                return TicketFormats::render($eventType->ticketTitleFormat, $this);
             } catch (Throwable $e) {
             }
         }
@@ -299,9 +301,7 @@ class Ticket extends Purchasable
         }
 
         if ($this->eventId) {
-            $parent = ParentElements::get(Event::class, $this->eventId);
-
-            return $this->_event = $parent !== false ? $parent : Events::$plugin->getEvents()->getEventById($this->eventId);
+            return $this->_event = ParentElements::find(Event::class, $this->eventId);
         }
 
         return null;
@@ -320,9 +320,7 @@ class Ticket extends Purchasable
         }
 
         if ($this->sessionId) {
-            $parent = ParentElements::get(Session::class, $this->sessionId);
-
-            return $this->_session = $parent !== false ? $parent : Events::$plugin->getSessions()->getSessionById($this->sessionId);
+            return $this->_session = ParentElements::find(Session::class, $this->sessionId);
         }
 
         return null;
@@ -341,9 +339,7 @@ class Ticket extends Purchasable
         }
 
         if ($this->typeId) {
-            $parent = ParentElements::get(TicketType::class, $this->typeId);
-
-            return $this->_type = $parent !== false ? $parent : Events::$plugin->getTicketTypes()->getTicketTypeById($this->typeId);
+            return $this->_type = ParentElements::find(TicketType::class, $this->typeId);
         }
 
         return null;
@@ -539,6 +535,26 @@ class Ticket extends Purchasable
     }
 
     /**
+     * Returns whether the ticket's event, session and ticket type are all enabled for a site.
+     */
+    private function _isEnabledForSite(int $siteId): bool
+    {
+        $event = $this->getEvent();
+
+        // Its status has already been checked, and its session and ticket type were loaded from the same site
+        if ($event->siteId === $siteId) {
+            return true;
+        }
+
+        $ids = [$event->id, $this->getSession()->id, $this->getType()->id];
+
+        return (int)(new Query())
+            ->from([Table::ELEMENTS_SITES])
+            ->where(['elementId' => $ids, 'siteId' => $siteId, 'enabled' => true])
+            ->count() === count($ids);
+    }
+
+    /**
      * Returns whether the ticket's session has ended. All-day sessions end at the end of their last day, whatever time
      * their end date has (they're stored from midnight, and the control panel can also save a time).
      */
@@ -663,6 +679,11 @@ class Ticket extends Purchasable
 
         // Publication controls purchasing; future session dates still allow advance sales.
         if ($event->getIsDraft() || $event->getIsRevision() || $event->getStatus() !== Event::STATUS_LIVE) {
+            return false;
+        }
+
+        // A ticket is sold on the current site, but its event can have been loaded from another one
+        if (!$this->_isEnabledForSite(Craft::$app->getSites()->getCurrentSite()->id)) {
             return false;
         }
 
@@ -869,7 +890,7 @@ class Ticket extends Purchasable
         // keep the SKU, which is only generated for new tickets.
         if ($this->resaving && $eventType->ticketSkuFormat) {
             try {
-                $sku = Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($eventType->ticketSkuFormat, $this);
+                $sku = $this->_renderSku($eventType->ticketSkuFormat);
 
                 if ($sku !== '') {
                     $this->sku = $sku;
@@ -919,7 +940,7 @@ class Ticket extends Purchasable
 
         $record->save(false);
 
-        parent::afterSave($isNew);
+        TicketFormats::forStorage(fn() => parent::afterSave($isNew));
 
         TicketPurchasableStoreSync::syncTicketToAllStores($this);
     }
@@ -943,6 +964,11 @@ class Ticket extends Purchasable
         // Match the `event:<id>` tag `TicketQuery` adds for `eventId` and `ownerId`, so saving a ticket refreshes cached
         // ticket queries for its event.
         return $this->eventId ? ["event:$this->eventId"] : [];
+    }
+
+    protected function searchKeywords(string $attribute): string
+    {
+        return TicketFormats::forStorage(fn(): string => parent::searchKeywords($attribute));
     }
 
     protected function attributeHtml(string $attribute): string
@@ -984,5 +1010,30 @@ class Ticket extends Purchasable
     {
         // Tickets have no edit page of their own, so link to the event that generates them.
         return $this->getEvent()?->getCpEditUrl();
+    }
+
+
+    // Private Methods
+    // =========================================================================
+
+    /**
+     * Renders the SKU to store, with the title that's stored alongside it, as the format can use `{title}`. The current one
+     * can be in a queue worker's language, or a placeholder when the session or ticket type can't be loaded.
+     */
+    private function _renderSku(string $format): string
+    {
+        return TicketFormats::forStorage(function() use ($format): string {
+            $title = $this->title;
+
+            if ($this->getSession() && $this->getType()) {
+                $this->title = mb_substr($this->getDescription(), 0, 255);
+            }
+
+            try {
+                return TicketFormats::render($format, $this);
+            } finally {
+                $this->title = $title;
+            }
+        });
     }
 }

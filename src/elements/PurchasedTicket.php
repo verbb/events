@@ -7,7 +7,9 @@ use verbb\events\elements\actions\RestorePurchasedTickets;
 use verbb\events\elements\conditions\purchasedtickets\PurchasedTicketCondition;
 use verbb\events\elements\db\PurchasedTicketQuery;
 use verbb\events\helpers\ParentElements;
+use verbb\events\helpers\PurchasedTicketOrders;
 use verbb\events\helpers\TicketCapacity;
+use verbb\events\helpers\TicketFormats;
 use verbb\events\records\PurchasedTicket as PurchasedTicketRecord;
 
 use Craft;
@@ -21,6 +23,8 @@ use craft\elements\actions\Duplicate;
 use craft\elements\conditions\ElementConditionInterface;
 use craft\enums\Color as UiColor;
 use craft\helpers\Cp;
+use craft\helpers\DateTimeHelper;
+use craft\helpers\Db;
 use craft\helpers\Html;
 use craft\helpers\UrlHelper;
 use craft\models\FieldLayout;
@@ -126,6 +130,41 @@ class PurchasedTicket extends Element
         return Craft::createObject(PurchasedTicketCondition::class, [static::class]);
     }
 
+    /**
+     * Returns whether a Purchased Ticket Title Format names `order`.
+     *
+     * @internal
+     */
+    public static function titleUsesOrder(string $format): bool
+    {
+        return (bool)preg_match('/\border\b/', $format);
+    }
+
+    /**
+     * Looks up the references of the given orders in one query, for titles to use.
+     *
+     * Titles are rendered for every purchased ticket that's loaded, so read only the reference and keep it for the request.
+     * A queue worker keeps it until the worker restarts, so a reference edited in the control panel can show there for a
+     * while. Only a found reference is kept. Trashed orders are left out, as `getOrder()` leaves them out.
+     *
+     * @internal
+     */
+    public static function loadOrderReferences(array $orderIds): void
+    {
+        $orderIds = array_diff(array_unique(array_filter($orderIds)), array_keys(self::$_orderReferences));
+
+        if (!$orderIds) {
+            return;
+        }
+
+        self::$_orderReferences += array_filter((new Query())
+            ->select(['orders.id', 'orders.reference'])
+            ->from(['orders' => CommerceTable::ORDERS])
+            ->innerJoin(['elements' => Table::ELEMENTS], '[[elements.id]] = [[orders.id]]')
+            ->where(['orders.id' => $orderIds, 'elements.dateDeleted' => null])
+            ->pairs(), static fn(?string $reference) => $reference !== null && $reference !== '');
+    }
+
     public static function gqlTypeNameByContext(mixed $context): string
     {
         return $context->handle . '_PurchasedTicket';
@@ -162,6 +201,9 @@ class PurchasedTicket extends Element
             ],
         ];
 
+        $sites = Craft::$app->getSites();
+        $siteIds = [$sites->getCurrentSite()->id, ...$sites->getAllSiteIds()];
+
         foreach (Events::$plugin->getEventTypes()->getAllEventTypes() as $eventType) {
             $sources[] = [
                 'heading' => Craft::t('events', '{name} Events', [
@@ -169,7 +211,8 @@ class PurchasedTicket extends Element
                 ]),
             ];
 
-            foreach (Event::find()->typeId($eventType->id)->all() as $event) {
+            // Purchased tickets are listed on the primary site, but their events might not be on it
+            foreach (Event::find()->typeId($eventType->id)->siteId('*')->unique()->preferSites($siteIds)->all() as $event) {
                 $key = "eventType:$eventType->uid:event:$event->id";
 
                 $sources[$key] = [
@@ -180,7 +223,7 @@ class PurchasedTicket extends Element
                     ],
                 ];
 
-                foreach (Session::find()->ownerId($event->id)->all() as $session) {
+                foreach (Session::find()->ownerId($event->id)->siteId($event->siteId)->all() as $session) {
                     $sources[$key]['nested'][] = [
                         'key' => "$key:session:$session->id",
                         'label' => $session->title,
@@ -298,10 +341,13 @@ class PurchasedTicket extends Element
     private ?Session $_session = null;
     private ?Ticket $_ticket = null;
     private ?TicketType $_ticketType = null;
+    private array $_availabilityCacheTags = [];
     private ?User $_customer = null;
     private ?LineItem $_lineItem = null;
     private ?Order $_order = null;
+    private ?PurchasedTicketOrders $_sharedOrders = null;
     private TicketType|false|null $_fieldLayoutTicketType = null;
+    private array $_storedReservation = [];
 
 
     // Public Methods
@@ -315,6 +361,10 @@ class PurchasedTicket extends Element
         }
 
         parent::init();
+
+        if ($this->id) {
+            $this->setStoredReservation($this->_getReservation());
+        }
     }
 
     public function canView(User $user): bool
@@ -402,12 +452,12 @@ class PurchasedTicket extends Element
             // Titles can show on a check-in page open to anyone, so `order` stays out of the sandbox's allowed
             // properties. The format gets a plain array holding only the order's reference instead, which keeps the
             // rest of the order and its line items out of reach. It's only looked up when the format names `order`.
-            if (preg_match('/\border\b/', $eventType->purchasedTicketTitleFormat)) {
+            if (self::titleUsesOrder($eventType->purchasedTicketTitleFormat)) {
                 $variables['order'] = ['reference' => $this->_getOrderReference()];
             }
 
             try {
-                $title = Events::$plugin->getTemplates()->renderSandboxedObjectTemplate($eventType->purchasedTicketTitleFormat, $this, $variables);
+                $title = TicketFormats::render($eventType->purchasedTicketTitleFormat, $this, $variables);
 
                 if (trim($title) !== '') {
                     return $title;
@@ -473,9 +523,7 @@ class PurchasedTicket extends Element
         }
 
         if ($this->eventId) {
-            $parent = ParentElements::get(Event::class, $this->eventId);
-
-            return $this->_event = $parent !== false ? $parent : Events::$plugin->getEvents()->getEventById($this->eventId);
+            return $this->_event = ParentElements::find(Event::class, $this->eventId);
         }
 
         return null;
@@ -493,9 +541,7 @@ class PurchasedTicket extends Element
         }
 
         if ($this->sessionId) {
-            $parent = ParentElements::get(Session::class, $this->sessionId);
-
-            return $this->_session = $parent !== false ? $parent : Events::$plugin->getSessions()->getSessionById($this->sessionId);
+            return $this->_session = ParentElements::find(Session::class, $this->sessionId);
         }
 
         return null;
@@ -513,9 +559,7 @@ class PurchasedTicket extends Element
         }
 
         if ($this->ticketId) {
-            $parent = ParentElements::get(Ticket::class, $this->ticketId);
-
-            return $this->_ticket = $parent !== false ? $parent : Events::$plugin->getTickets()->getTicketById($this->ticketId);
+            return $this->_ticket = ParentElements::find(Ticket::class, $this->ticketId);
         }
 
         return null;
@@ -533,9 +577,7 @@ class PurchasedTicket extends Element
         }
 
         if ($this->ticketTypeId) {
-            $parent = ParentElements::get(TicketType::class, $this->ticketTypeId);
-
-            return $this->_ticketType = $parent !== false ? $parent : Events::$plugin->getTicketTypes()->getTicketTypeById($this->ticketTypeId);
+            return $this->_ticketType = ParentElements::find(TicketType::class, $this->ticketTypeId);
         }
 
         return null;
@@ -554,7 +596,9 @@ class PurchasedTicket extends Element
         }
 
         if ($this->orderId) {
-            return $this->_order = Commerce::getInstance()->getOrders()->getOrderById($this->orderId);
+            $order = $this->_sharedOrders ? $this->_sharedOrders->get($this) : false;
+
+            return $this->_order = $order !== false ? $order : Commerce::getInstance()->getOrders()->getOrderById($this->orderId);
         }
 
         return null;
@@ -563,6 +607,17 @@ class PurchasedTicket extends Element
     public function setOrder(?Order $order): void
     {
         $this->_order = $order;
+        $this->_sharedOrders = null;
+    }
+
+    /**
+     * Sets where to get the order from when it's first needed, for a purchased ticket that was loaded with others.
+     *
+     * @internal
+     */
+    public function shareOrders(PurchasedTicketOrders $orders): void
+    {
+        $this->_sharedOrders = $orders;
     }
 
     public function getLineItem(): ?LineItem
@@ -685,7 +740,17 @@ class PurchasedTicket extends Element
 
     public function beforeSave(bool $isNew): bool
     {
-        $this->_updateSeats($isNew);
+        $stored = !$isNew && $this->id ? (new Query())
+            ->from('{{%events_purchased_tickets}}')
+            ->where(['id' => $this->id])
+            ->one() : null;
+
+        // Check the capacity below with the latest status, not the one it was loaded with
+        if ($stored) {
+            $this->_keepStoredReservation($stored);
+        }
+
+        $this->_updateSeats($stored);
 
         // Disabled purchased tickets don't hold a seat, so a save that adds an enabled, active one (a duplicate, or
         // enabling a disabled one) needs a seat, as restoring a cancelled purchased ticket does. So does moving one to
@@ -693,12 +758,7 @@ class PurchasedTicket extends Element
         if (!$this->propagating && $this->enabled && $this->reservationStatus === self::RESERVATION_STATUS_ACTIVE && $this->eventId) {
             $duplicating = $isNew && $this->duplicateOf;
             $enabling = !$isNew && $this->id && !(new Query())->select(['enabled'])->from(Table::ELEMENTS)->where(['id' => $this->id])->scalar();
-            $stored = !$isNew && $this->id && !$enabling ? (new Query())
-                ->select(['ticketId', 'eventId'])
-                ->from('{{%events_purchased_tickets}}')
-                ->where(['id' => $this->id])
-                ->one() : null;
-            $moving = $stored && (int)$stored['ticketId'] !== (int)$this->ticketId;
+            $moving = $stored && !$enabling && (int)$stored['ticketId'] !== (int)$this->ticketId;
 
             if ($duplicating || $enabling || $moving) {
                 // A move can be to another event, so lock both
@@ -724,14 +784,19 @@ class PurchasedTicket extends Element
     public function afterSave(bool $isNew): void
     {
         if (!$isNew) {
+            // Don't lock the row here. Craft has already locked the element's own row, and checkout locks the two the other
+            // way round.
             $purchasedTicketRecord = PurchasedTicketRecord::findOne($this->id);
 
             if (!$purchasedTicketRecord) {
                 throw new Exception('Invalid purchased ticket id: ' . $this->id);
             }
+
+            $reservation = $this->_keepStoredReservation($purchasedTicketRecord->getAttributes());
         } else {
             $purchasedTicketRecord = new PurchasedTicketRecord();
             $purchasedTicketRecord->id = $this->id;
+            $reservation = array_keys($this->_getReservation());
         }
 
         $purchasedTicketRecord->eventId = $this->eventId;
@@ -741,12 +806,13 @@ class PurchasedTicket extends Element
         $purchasedTicketRecord->orderId = $this->orderId;
         $purchasedTicketRecord->lineItemId = $this->lineItemId;
         $purchasedTicketRecord->seats = $this->seats;
-        $purchasedTicketRecord->checkedIn = (bool)$this->checkedIn;
-        $purchasedTicketRecord->checkedInDate = $this->checkedInDate;
-        $purchasedTicketRecord->reservationStatus = $this->reservationStatus;
-        $purchasedTicketRecord->cancelledAt = $this->cancelledAt;
-        $purchasedTicketRecord->cancelledReason = $this->cancelledReason;
-        $purchasedTicketRecord->cancelledById = $this->cancelledById;
+
+        // Only write the ones that have been changed on this object, as the others may have changed in the database since.
+        // Always write those, as the row read above can be out of date in a transaction that started earlier.
+        foreach ($reservation as $name) {
+            $purchasedTicketRecord->$name = $name === 'checkedIn' ? (bool)$this->checkedIn : $this->$name;
+            $purchasedTicketRecord->markAttributeDirty($name);
+        }
 
         // Search keywords come from these relations. Craft only re-indexes the attributes it's told have changed, so a
         // ticket moved to another event, ticket or order would otherwise keep being found under the old one.
@@ -761,6 +827,13 @@ class PurchasedTicket extends Element
             }
         }
 
+        // Check-ins and other edits don't change how many seats are left, and there can be a lot of them on the day.
+        $seatColumns = ['eventId', 'sessionId', 'ticketId', 'seats', 'reservationStatus'];
+
+        if ($isNew || $this->isAttributeDirty('enabled') || array_filter($seatColumns, static fn(string $column) => $purchasedTicketRecord->isAttributeChanged($column, false))) {
+            $this->_clearAvailabilityCaches($purchasedTicketRecord->getOldAttributes());
+        }
+
         $purchasedTicketRecord->save(false);
 
         // Its custom field values are set by now. Leave a title that something else has changed since it was rendered.
@@ -769,6 +842,32 @@ class PurchasedTicket extends Element
         }
 
         parent::afterSave($isNew);
+    }
+
+    /**
+     * Notes the reservation and check-in values last read from the database. Saving only writes the ones that have been
+     * changed on this object since.
+     *
+     * @internal
+     */
+    public function setStoredReservation(array $values): void
+    {
+        $this->_storedReservation = $this->_normalizeReservation($values);
+    }
+
+    /**
+     * Sets the reservation and check-in values from a stored row, such as when a change to them couldn't be saved. None of
+     * them count as changed afterwards.
+     *
+     * @internal
+     */
+    public function resetReservation(array $row): void
+    {
+        $this->setStoredReservation($row);
+
+        foreach ($this->_storedReservation as $name => $value) {
+            $this->_setReservationValue($name, $value);
+        }
     }
 
     public function beforeRestore(): bool
@@ -785,6 +884,23 @@ class PurchasedTicket extends Element
         }
 
         return parent::beforeRestore();
+    }
+
+    public function afterDelete(): void
+    {
+        // Its seat was already released if it was in the trash
+        if (!$this->trashed) {
+            $this->_clearAvailabilityCaches();
+        }
+
+        parent::afterDelete();
+    }
+
+    public function afterRestore(): void
+    {
+        $this->_clearAvailabilityCaches();
+
+        parent::afterRestore();
     }
 
 
@@ -860,6 +976,17 @@ class PurchasedTicket extends Element
         return parent::attributeHtml($attribute);
     }
 
+    protected function searchKeywords(string $attribute): string
+    {
+        // The ticket's title was rendered when it was loaded, which can be in a queue worker's language. Without its event,
+        // session or ticket type, its title is a placeholder.
+        if ($attribute === 'ticket' && ($ticket = $this->getTicket()) && $ticket->getEvent() && $ticket->getSession() && $ticket->getType()) {
+            return TicketFormats::forStorage(fn(): string => $ticket->getDescription());
+        }
+
+        return parent::searchKeywords($attribute);
+    }
+
     protected function cpEditUrl(): ?string
     {
         $user = Craft::$app->getUser()->getIdentity();
@@ -871,22 +998,69 @@ class PurchasedTicket extends Element
         return UrlHelper::cpUrl("events/purchased-tickets/{$this->id}");
     }
 
+    protected function cacheTags(): array
+    {
+        return $this->_availabilityCacheTags;
+    }
+
 
     // Private Methods
     // =========================================================================
 
     /**
+     * Takes the stored reservation and check-in values for any that haven't been changed on this object. It may have been
+     * loaded before the ticket was cancelled, restored, checked in or checked out, such as in a long resave, and saving
+     * its old values would undo that. Returns the names of the ones that have been changed.
+     */
+    private function _keepStoredReservation(array $row): array
+    {
+        $values = $this->_normalizeReservation($this->_getReservation());
+        $stored = $this->_normalizeReservation($row);
+
+        foreach ($this->_storedReservation as $name => $value) {
+            if ($values[$name] !== $value) {
+                // It's been set on this object, so keep saving it, even if it's later set back
+                unset($this->_storedReservation[$name]);
+            } elseif ($stored[$name] !== $value) {
+                $this->_setReservationValue($name, $stored[$name]);
+                $this->_storedReservation[$name] = $stored[$name];
+            }
+        }
+
+        return array_keys(array_diff_key($values, $this->_storedReservation));
+    }
+
+    private function _setReservationValue(string $name, mixed $value): void
+    {
+        $this->$name = in_array($name, ['checkedInDate', 'cancelledAt'], true) ? (DateTimeHelper::toDateTime($value) ?: null) : $value;
+    }
+
+    private function _getReservation(): array
+    {
+        return $this->getAttributes(['reservationStatus', 'cancelledAt', 'cancelledReason', 'cancelledById', 'checkedIn', 'checkedInDate']);
+    }
+
+    /**
+     * Returns reservation and check-in values in a form that can be compared, whether they're from an element or a row.
+     */
+    private function _normalizeReservation(array $values): array
+    {
+        return [
+            'reservationStatus' => $values['reservationStatus'],
+            'cancelledAt' => Db::prepareDateForDb($values['cancelledAt']),
+            'cancelledReason' => $values['cancelledReason'],
+            'cancelledById' => $values['cancelledById'] !== null ? (int)$values['cancelledById'] : null,
+            'checkedIn' => (bool)$values['checkedIn'],
+            'checkedInDate' => Db::prepareDateForDb($values['checkedInDate']),
+        ];
+    }
+
+    /**
      * Sets the seats this purchased ticket takes from its ticket type, if it's new or has moved to another ticket type.
      * Otherwise it keeps the seats it was sold with, even when the ticket type's Seats Per Ticket has changed since.
      */
-    private function _updateSeats(bool $isNew): void
+    private function _updateSeats(?array $stored): void
     {
-        $stored = !$isNew && $this->id ? (new Query())
-            ->select(['ticketTypeId', 'seats'])
-            ->from('{{%events_purchased_tickets}}')
-            ->where(['id' => $this->id])
-            ->one() : null;
-
         $hasMoved = $stored && $this->ticketTypeId && (int)$stored['ticketTypeId'] !== $this->ticketTypeId && (int)$stored['seats'] === $this->seats;
 
         if ($this->seats === null || $hasMoved) {
@@ -898,6 +1072,37 @@ class PurchasedTicket extends Element
         }
     }
 
+    /**
+     * Clears cached templates that show the event, session or ticket this purchased ticket holds a seat on, and the ones
+     * it held a seat on before (`$previous`). Capacity can be shared, so that includes the event's other tickets. Lists that
+     * don't show any of them are left alone, as this happens for every sale.
+     */
+    private function _clearAvailabilityCaches(array $previous = []): void
+    {
+        $columns = ['eventId', 'sessionId', 'ticketId'];
+        $tags = [];
+
+        foreach ([$this->getAttributes($columns), $previous] as $values) {
+            foreach ($columns as $column) {
+                if ($id = $values[$column] ?? null) {
+                    $tags["element::$id"] = true;
+                }
+            }
+
+            if ($eventId = $values['eventId'] ?? null) {
+                $tags['element::' . Ticket::class . "::event:$eventId"] = true;
+            }
+        }
+
+        // Orders and cancellations save purchased tickets in a transaction. Until it's committed, other visitors would only
+        // cache the old availability again. Craft clears this element's own tags before then, so only add these ones now.
+        Craft::$app->getDb()->onAfterTransaction(function() use ($tags) {
+            $this->_availabilityCacheTags = array_keys($tags);
+            Craft::$app->getElements()->invalidateCachesForElement($this);
+            $this->_availabilityCacheTags = [];
+        });
+    }
+
     private function _getFieldLayoutTicketType(): ?TicketType
     {
         if (!$this->ticketTypeId) {
@@ -905,13 +1110,16 @@ class PurchasedTicket extends Element
         }
 
         if ($this->_fieldLayoutTicketType === null) {
-            $this->_fieldLayoutTicketType = TicketType::find()
+            // A list loads these together
+            $ticketType = ParentElements::getUnavailable(TicketType::class, $this->ticketTypeId);
+
+            $this->_fieldLayoutTicketType = ($ticketType !== false ? $ticketType : TicketType::find()
                 ->id($this->ticketTypeId)
                 ->site('*')
                 ->unique()
                 ->status(null)
                 ->trashed(null)
-                ->one() ?? false;
+                ->one()) ?? false;
         }
 
         return $this->_fieldLayoutTicketType ?: null;
@@ -998,26 +1206,13 @@ class PurchasedTicket extends Element
             return $this->_order->reference;
         }
 
-        // Titles are rendered for every purchased ticket that's loaded, and an order's tickets usually load together,
-        // so read only the reference and keep it for the request. A queue worker keeps it until the worker restarts,
-        // so a reference edited in the control panel can show there for a while. Only a found reference is kept.
-        // Trashed orders are left out, as `getOrder()` leaves them out.
+        // A query loads these for all its results, so this is for a purchased ticket that wasn't in one. It also looks again
+        // for an order that's in the trash or had no reference, as only a found reference is kept.
         if (!isset(self::$_orderReferences[$this->orderId])) {
-            $reference = (new Query())
-                ->select(['orders.reference'])
-                ->from(['orders' => CommerceTable::ORDERS])
-                ->innerJoin(['elements' => Table::ELEMENTS], '[[elements.id]] = [[orders.id]]')
-                ->where(['orders.id' => $this->orderId, 'elements.dateDeleted' => null])
-                ->scalar();
-
-            if (!is_string($reference) || $reference === '') {
-                return null;
-            }
-
-            self::$_orderReferences[$this->orderId] = $reference;
+            self::loadOrderReferences([$this->orderId]);
         }
 
-        return self::$_orderReferences[$this->orderId];
+        return self::$_orderReferences[$this->orderId] ?? null;
     }
 
     private function _logTitleFormatError(string $format, string $reason): void

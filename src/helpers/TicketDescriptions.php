@@ -1,11 +1,8 @@
 <?php
 namespace verbb\events\helpers;
 
-use verbb\events\elements\Event;
 use verbb\events\elements\PurchasedTicket;
-use verbb\events\elements\Session;
 use verbb\events\elements\Ticket;
-use verbb\events\elements\TicketType;
 
 use Craft;
 use craft\db\Query;
@@ -17,6 +14,41 @@ final class TicketDescriptions
 {
     // Static Methods
     // =========================================================================
+
+    /**
+     * Runs a callback that can save many sessions, and brings their tickets in line together afterwards. Each session does
+     * its own otherwise. If the callback fails, its changes are rolled back, so there's nothing to do.
+     *
+     * Pass `$eventId` for an event that goes on to do all of its own tickets, so its sessions are left to that.
+     */
+    public static function syncTogether(callable $callback, ?int $eventId = null): void
+    {
+        $previous = self::$_sessionIds;
+        self::$_sessionIds = [];
+
+        try {
+            $callback();
+            $sessionIds = self::$_sessionIds;
+        } finally {
+            self::$_sessionIds = $previous;
+        }
+
+        foreach ($sessionIds as $siteId => $ids) {
+            // Something listening to the save can save other events' sessions as well
+            if ($eventId) {
+                $ids = (new Query())
+                    ->select(['id'])
+                    ->from('{{%events_sessions}}')
+                    ->where(['id' => $ids])
+                    ->andWhere(['not', ['primaryOwnerId' => $eventId]])
+                    ->column();
+            }
+
+            if ($ids) {
+                self::sync(['sessionId' => array_values($ids), 'siteId' => $siteId]);
+            }
+        }
+    }
 
     /**
      * Brings the description Commerce stores for tickets (`commerce_purchasables.description`) in line with their
@@ -34,6 +66,14 @@ final class TicketDescriptions
             return;
         }
 
+        if (self::$_sessionIds !== null && isset($criteria['sessionId'], $criteria['siteId'])) {
+            foreach ((array)$criteria['sessionId'] as $sessionId) {
+                self::$_sessionIds[$criteria['siteId']][$sessionId] = $sessionId;
+            }
+
+            return;
+        }
+
         $query = Ticket::find()->status(null);
         Craft::configure($query, $criteria);
         $changedTicketIds = [];
@@ -45,7 +85,6 @@ final class TicketDescriptions
                 ->where(['id' => array_map(fn(Ticket $ticket) => $ticket->id, $tickets)])
                 ->indexBy('id')
                 ->column();
-            $otherSiteTicketIds = self::_loadParentsFromOtherSites($tickets);
 
             foreach ($tickets as $ticket) {
                 // Leave tickets whose event, session or ticket type is gone as they are. Their title is a placeholder
@@ -54,66 +93,16 @@ final class TicketDescriptions
                     continue;
                 }
 
-                $description = $ticket->getDescription();
+                $description = TicketFormats::forStorage(fn(): string => $ticket->getDescription());
 
                 if (array_key_exists($ticket->id, $stored) && $stored[$ticket->id] !== $description) {
                     Db::update('{{%commerce_purchasables}}', ['description' => $description], ['id' => $ticket->id]);
-
-                    // The search index job loads tickets again on its own current site, where these have no event, and
-                    // would replace their keywords with a placeholder
-                    if (!in_array($ticket->id, $otherSiteTicketIds, true)) {
-                        $changedTicketIds[] = $ticket->id;
-                    }
+                    $changedTicketIds[] = $ticket->id;
                 }
             }
         }
 
         self::_updateSearchIndexes($changedTicketIds, $renamedEventIds);
-    }
-
-    /**
-     * Tickets load their event, session and ticket type from the current site, which is the primary site in the control
-     * panel and the queue. An event type might not be enabled for that site, so its tickets get theirs from the first
-     * site they're on instead. Returns the IDs of those tickets.
-     */
-    private static function _loadParentsFromOtherSites(array $tickets): array
-    {
-        $tickets = array_filter($tickets, fn(Ticket $ticket) => !$ticket->getEvent());
-
-        if (!$tickets) {
-            return [];
-        }
-
-        $parents = [];
-
-        foreach ([Event::class => 'eventId', Session::class => 'sessionId', TicketType::class => 'typeId'] as $class => $attribute) {
-            // Use one site order for every class, so a ticket's parents come from the same site
-            $parents[$class] = $class::find()
-                ->id(array_map(fn(Ticket $ticket) => $ticket->$attribute, $tickets))
-                ->siteId('*')
-                ->unique()
-                ->preferSites(Craft::$app->getSites()->getAllSiteIds())
-                ->status(null)
-                ->indexBy('id')
-                ->all();
-        }
-
-        $ticketIds = [];
-
-        foreach ($tickets as $ticket) {
-            $event = $parents[Event::class][$ticket->eventId] ?? null;
-            $session = $parents[Session::class][$ticket->sessionId] ?? null;
-            $type = $parents[TicketType::class][$ticket->typeId] ?? null;
-
-            if ($event && $session && $type) {
-                $ticket->setEvent($event);
-                $ticket->setSession($session);
-                $ticket->setType($type);
-                $ticketIds[] = $ticket->id;
-            }
-        }
-
-        return $ticketIds;
     }
 
     /**
@@ -158,4 +147,11 @@ final class TicketDescriptions
             }
         }
     }
+
+
+    // Properties
+    // =========================================================================
+
+    // The sessions saved so far during `syncTogether()`, by site
+    private static ?array $_sessionIds = null;
 }

@@ -179,13 +179,13 @@ class EventQuery extends ElementQuery
         // The whole-table session aggregate is only joined where something filters or sorts on session dates, or refers
         // to the `sessions` alias directly. Other event queries, the default `postDate` order included, skip it.
         if (isset($this->startDate) || isset($this->endDate) || $this->_referencesSessionDates($this->subQuery)) {
-            $this->subQuery->leftJoin(['sessions' => $this->_sessionsAggregateQuery()], '[[sessions.eventId]] = [[events_events.id]]');
+            $this->subQuery->leftJoin(['sessions' => $this->_sessionsAggregateQuery()], '[[sessions.eventId]] = [[events_events.id]] AND [[sessions.eventSiteId]] = [[elements_sites.siteId]]');
         }
 
         // The main query selects session dates through correlated lookups for just the returned events. Anything that
         // sorts or filters on them (or replaces the select, as `ids()` does) gets the joined columns, as before.
         if ($this->_referencesSessionDates($this->query)) {
-            $this->query->leftJoin(['sessions' => $this->_sessionsAggregateQuery()], '[[sessions.eventId]] = [[events_events.id]]');
+            $this->query->leftJoin(['sessions' => $this->_sessionsAggregateQuery()], '[[sessions.eventId]] = [[events_events.id]] AND [[sessions.eventSiteId]] = [[elements_sites.siteId]]');
 
             foreach (['startDate', 'endDate'] as $column) {
                 if (($this->query->select[$column] ?? null) instanceof Query) {
@@ -278,6 +278,22 @@ class EventQuery extends ElementQuery
             ->where($this->_sessionCondition('elements'));
 
         $eventId = 'events_sessions.primaryOwnerId';
+        $siteIds = array_values((array)$this->siteId);
+
+        if (count($siteIds) > 1) {
+            $query
+                ->innerJoin(['sessionSites' => Table::ELEMENTS_SITES], '[[sessionSites.elementId]] = [[events_sessions.id]]')
+                ->andWhere(['sessionSites.siteId' => $siteIds, 'sessionSites.enabled' => true]);
+            $siteId = 'sessionSites.siteId';
+        } else {
+            // Few sessions are disabled for a site, so leaving those out is much quicker than joining a row for every session
+            $query->andWhere(['not exists', (new Query())
+                ->from(['sessionSites' => Table::ELEMENTS_SITES])
+                ->where('[[sessionSites.elementId]] = [[events_sessions.id]]')
+                ->andWhere(['sessionSites.siteId' => $siteIds, 'sessionSites.enabled' => false]),
+            ]);
+            $siteId = new Expression((string)(int)$siteIds[0]);
+        }
 
         if ($this->_canShareSessions()) {
             $query->innerJoin(['sessionOwners' => Table::ELEMENTS_OWNERS], '[[sessionOwners.elementId]] = [[events_sessions.id]]');
@@ -287,10 +303,11 @@ class EventQuery extends ElementQuery
         return $query
             ->select([
                 "$eventId AS eventId",
+                'eventSiteId' => $siteId,
                 'MIN([[startDate]]) AS startDate',
                 'MAX([[endDate]]) AS endDate',
             ])
-            ->groupBy($eventId);
+            ->groupBy(is_string($siteId) ? [$eventId, $siteId] : $eventId);
     }
 
     private function _sessionDateQuery(string $aggregate, string $column): Query
@@ -300,7 +317,9 @@ class EventQuery extends ElementQuery
             ->select(new Expression("$aggregate([[sessionDates.$column]])"))
             ->from(['sessionDates' => '{{%events_sessions}}'])
             ->innerJoin(['sessionElements' => Table::ELEMENTS], '[[sessionElements.id]] = [[sessionDates.id]]')
-            ->where($this->_sessionCondition('sessionElements'));
+            ->innerJoin(['sessionSites' => Table::ELEMENTS_SITES], '[[sessionSites.elementId]] = [[sessionDates.id]] AND [[sessionSites.siteId]] = [[elements_sites.siteId]]')
+            ->where($this->_sessionCondition('sessionElements'))
+            ->andWhere(['sessionSites.enabled' => true]);
 
         if (!$this->_canShareSessions()) {
             return $query->andWhere('[[sessionDates.primaryOwnerId]] = [[events_events.id]]');
@@ -332,7 +351,7 @@ class EventQuery extends ElementQuery
     }
 
     /**
-     * Returns the condition for the sessions that count towards an event's dates. Sessions disabled for one site still count.
+     * Returns the condition for the sessions that count towards an event's dates. Callers also check they're enabled for the event's site.
      */
     private function _sessionCondition(string $elements): array
     {

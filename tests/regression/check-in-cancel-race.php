@@ -1,11 +1,15 @@
 <?php
 
+use craft\commerce\Plugin as Commerce;
+use craft\commerce\elements\Order;
 use craft\db\Query;
 use craft\elements\User;
 use craft\fieldlayoutelements\CustomField;
 use craft\fields\PlainText;
+use craft\helpers\StringHelper;
 use craft\models\FieldLayout;
 use craft\models\FieldLayoutTab;
+use craft\records\Element_SiteSettings;
 use craft\services\Elements;
 use verbb\events\Events;
 use verbb\events\controllers\PurchasedTicketsController;
@@ -18,8 +22,9 @@ use verbb\events\events\PurchasedTicketEvent;
 use verbb\events\records\PurchasedTicket as PurchasedTicketRecord;
 use verbb\events\services\PurchasedTickets;
 use yii\base\Event as YiiEvent;
+use yii\base\ModelEvent;
 
-// Checking a purchased ticket in or out while it's being cancelled must leave it cancelled. Each overlap runs the two
+// Checking a purchased ticket in or out, or saving it, while it's being cancelled must leave it cancelled. Each overlap runs the two
 // operations in separate PHP processes, with the first one paused at a known point.
 
 $appPath = getenv('VERBB_TEST_APP');
@@ -83,10 +88,20 @@ if (($argv[1] ?? null) === '--worker') {
         'save' => YiiEvent::on(Elements::class, Elements::EVENT_BEFORE_SAVE_ELEMENT, static fn($event) => $event->element instanceof PurchasedTicket && $hold()),
         // Inside the save, with the element's row written and the purchased ticket's still to write.
         'between-rows' => YiiEvent::on(PurchasedTicketRecord::class, PurchasedTicketRecord::EVENT_BEFORE_UPDATE, $hold),
+        // Inside the save too, before the purchased ticket's own save code runs. This is where a resave can hold up an order.
+        'element-row' => YiiEvent::on(Element_SiteSettings::class, Element_SiteSettings::EVENT_AFTER_UPDATE, static fn($event) => (int)$event->sender->elementId === (int)$id && $hold()),
         'none' => null,
     };
 
-    if ($operation === 'cp-check-in') {
+    if ($operation === 'order') {
+        $order = Commerce::getInstance()->getOrders()->getOrderById((int)$id);
+        file_put_contents("$barrier.$operation-loaded", 'loaded');
+        $result = $order->markAsComplete();
+    } elseif ($operation === 'resave') {
+        // Changes nothing on the ticket, but always writes the element's own row
+        $app->elements->resaveElements(PurchasedTicket::find()->id((int)$id)->status(null));
+        $result = true;
+    } elseif ($operation === 'cp-check-in') {
         $cpCheckIn((int)$id);
         $result = null;
     } else {
@@ -103,6 +118,7 @@ if (($argv[1] ?? null) === '--worker') {
             'check-out' => $service->checkOutPurchasedTicket($purchasedTicket),
             'save' => $app->elements->saveElement($purchasedTicket),
             'cancel' => $service->cancelPurchasedTicket($purchasedTicket, 'Refunded (worker)'),
+            'restore' => $service->restorePurchasedTicket($purchasedTicket),
         };
     }
 
@@ -219,6 +235,7 @@ try {
         'Check-in, then a cancellation before its save' => ['check-in', 'before-check-in', false],
         'Check-out, then a cancellation before its save' => ['check-out', 'before-check-out', true],
         'Control panel check-in, then a cancellation before its save' => ['cp-check-in', 'before-validate', false],
+        'Ordinary save, then a cancellation before its save' => ['save', 'before-validate', false],
     ] as $name => [$operation, $pause, $checkedIn]) {
         $case($name, static function() use ($operation, $pause, $checkedIn, $purchase, $start, $release, $finish, $service, $load, $row, $isCancelled, $check): void {
             $id = $purchase($checkedIn);
@@ -253,6 +270,98 @@ try {
             $check($isCancelled($state, 'Refunded (worker)'), 'The ticket ends cancelled and checked out: ' . json_encode($state));
         });
     }
+
+    // An order for the same event starts while a resave is between its two rows. Checkout locks them the other way round, so
+    // a resave that changes nothing in the purchased ticket's row mustn't wait for it.
+    $case('Resave between its two rows as an order for the event completes', static function() use ($siteId, $save, $ticket, $purchase, $start, $release, $finish, $row, $check): void {
+        $order = new Order(['number' => StringHelper::randomString(32), 'orderSiteId' => $siteId, 'storeId' => Commerce::getInstance()->getStores()->getCurrentStore()->id, 'email' => 'resave-race-' . StringHelper::randomString(8) . '@example.test']);
+        $save($order);
+        $order->setLineItems([Commerce::getInstance()->getLineItems()->create($order, ['purchasableId' => $ticket->id, 'qty' => 1])]);
+        $save($order);
+        $id = $purchase();
+
+        try {
+            $start('resave', $id, 'element-row');
+            $start('order', $order->id);
+            // Give the order time to lock the event's purchased tickets.
+            usleep(3000000);
+            $release();
+            $results = [];
+
+            foreach (['resave', 'order'] as $operation) {
+                try {
+                    $results[$operation] = $finish($operation);
+                } catch (RuntimeException $e) {
+                    $results[$operation] = $e->getMessage();
+                }
+            }
+
+            $issued = PurchasedTicket::find()->orderId($order->id)->status(null)->count();
+            $check($results === ['resave' => true, 'order' => true] && (int)$issued === 1, 'Both must succeed, and the order must get its ticket: ' . json_encode($results + ['issued' => $issued]));
+            $check($row($id)['reservationStatus'] === PurchasedTicket::RESERVATION_STATUS_ACTIVE, 'The resaved ticket is unchanged.');
+        } finally {
+            foreach (PurchasedTicket::find()->orderId($order->id)->status(null)->all() as $purchasedTicket) {
+                Craft::$app->elements->deleteElement($purchasedTicket, true);
+            }
+
+            Craft::$app->elements->deleteElement($order, true);
+        }
+    });
+
+    // On MySQL, a transaction keeps reading what was stored when it started. A cancellation in one that started before the
+    // ticket was restored, and perhaps checked in, must still be saved.
+    foreach (['restored' => ['restore'], 'restored and checked in' => ['restore', 'check-in']] as $label => $operations) {
+        $case("Cancelling in a transaction that started before the ticket was $label", static function() use ($app, $purchase, $start, $finish, $service, $load, $row, $isCancelled, $check, $operations): void {
+            $id = $purchase();
+            $purchasedTicket = $load($id);
+            $start('cancel', $id);
+            $check($finish('cancel') === true, 'The other request cancels the ticket.');
+            $transaction = $app->db->beginTransaction();
+
+            try {
+                $row($id);
+
+                foreach ($operations as $operation) {
+                    $start($operation, $id);
+                    $check($finish($operation) === true, "The other request must $operation the ticket.");
+                }
+
+                $result = $service->cancelPurchasedTicket($purchasedTicket, 'Refunded (test)');
+                $transaction->commit();
+            } catch (Throwable $e) {
+                $transaction->rollBack();
+                throw $e;
+            }
+
+            $state = $row($id);
+            $check($result && $isCancelled($state, 'Refunded (test)'), 'The cancellation must be saved: ' . json_encode([$result, $state]));
+        });
+    }
+
+    $case('A failed check-out in a transaction that started before the ticket was cancelled', static function() use ($app, $purchase, $start, $finish, $service, $load, $row, $isCancelled, $check): void {
+        $id = $purchase(true);
+        $purchasedTicket = $load($id);
+        $fail = static function(ModelEvent $event): void {
+            $event->isValid = false;
+        };
+        $transaction = $app->db->beginTransaction();
+
+        try {
+            $row($id);
+            $start('cancel', $id);
+            $check($finish('cancel') === true, 'The other request cancels the ticket.');
+            $purchasedTicket->on(PurchasedTicket::EVENT_BEFORE_SAVE, $fail);
+            $check(!$service->checkOutPurchasedTicket($purchasedTicket), 'The check-out can’t be saved.');
+            $purchasedTicket->off(PurchasedTicket::EVENT_BEFORE_SAVE, $fail);
+            $transaction->commit();
+        } catch (Throwable $e) {
+            $transaction->rollBack();
+            throw $e;
+        }
+
+        $app->elements->saveElement($purchasedTicket);
+        $check($isCancelled($row($id), 'Refunded (worker)'), 'Saving the ticket afterwards must not undo the cancellation: ' . json_encode($row($id)));
+    });
 
     $case('A beforeCheckIn handler that saves the ticket', static function() use ($app, $purchase, $service, $load, $row, $check): void {
         $id = $purchase();

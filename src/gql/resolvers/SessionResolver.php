@@ -5,8 +5,8 @@ use verbb\events\elements\db\EventQuery;
 use verbb\events\elements\Event;
 use verbb\events\elements\Session;
 use verbb\events\helpers\Gql as GqlHelper;
+use verbb\events\helpers\GqlRelations;
 
-use Craft;
 use craft\elements\db\ElementQuery;
 use craft\elements\ElementCollection;
 use craft\gql\base\ElementResolver;
@@ -48,23 +48,7 @@ class SessionResolver extends ElementResolver
 
     public static function resolveEvent(Session $session): ?Event
     {
-        $event = $session->getEvent();
-
-        if (!$event) {
-            return null;
-        }
-
-        $eventId = $event->id;
-
-        // Craft's token-authorized previews replace canonical events with registered placeholders.
-        if (Craft::$app->getElements()->getPlaceholderElement($event->getCanonicalId(), $event->siteId) === $event) {
-            $eventId = $event->getCanonicalId();
-        }
-
-        return self::_getVisibleEventsQuery()
-            ->id($eventId)
-            ->andWhere(['elements_sites.siteId' => $event->siteId])
-            ->exists() ? $event : null;
+        return GqlRelations::visible($session->getEvent());
     }
 
     private static function _getVisibleEventsQuery(): EventQuery

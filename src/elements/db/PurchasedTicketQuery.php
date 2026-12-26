@@ -8,6 +8,7 @@ use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
 use verbb\events\elements\PurchasedTicketCollection;
 use verbb\events\helpers\ParentElements;
+use verbb\events\helpers\PurchasedTicketOrders;
 
 use Craft;
 use craft\base\ElementInterface;
@@ -241,15 +242,15 @@ class PurchasedTicketQuery extends ElementQuery
 
         foreach ($tickets as $ticket) {
             if ($ticket?->eventId && ($event = $ticket->getEvent())) {
-                $known[Event::class][$event->id] = $event;
+                $known[Event::class][$ticket->eventId] = $event;
             }
 
             if ($ticket?->sessionId && ($session = $ticket->getSession())) {
-                $known[Session::class][$session->id] = $session;
+                $known[Session::class][$ticket->sessionId] = $session;
             }
 
             if ($ticket?->typeId && ($type = $ticket->getType())) {
-                $known[TicketType::class][$type->id] = $type;
+                $known[TicketType::class][$ticket->typeId] = $type;
             }
         }
 
@@ -260,6 +261,10 @@ class PurchasedTicketQuery extends ElementQuery
         ], $known);
 
         $parents[Ticket::class] = $tickets;
+
+        // Titles can include their order's reference, so look those up once for all rows too
+        $orderEvents = array_filter($parents[Event::class], static fn(?Event $event) => $event && PurchasedTicket::titleUsesOrder($event->getType()->purchasedTicketTitleFormat));
+        PurchasedTicket::loadOrderReferences(array_column(array_filter($rows, static fn(array $row) => isset($orderEvents[$row['eventId'] ?? 0])), 'orderId'));
 
         $elements = ParentElements::populate($parents, fn() => parent::populate($rows));
 
@@ -286,6 +291,8 @@ class PurchasedTicketQuery extends ElementQuery
                 $element->setTicketType($ticketType);
             }
         }
+
+        PurchasedTicketOrders::share($elements);
 
         return $elements;
     }

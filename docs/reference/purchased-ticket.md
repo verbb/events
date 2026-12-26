@@ -82,7 +82,7 @@ The ID of the order where the ticket was originally purchased from.
 
 **Type:** `craft\commerce\models\LineItem|null`
 
-The Commerce line item in the order where the ticket was originally purchased from.
+The order’s Commerce line item for this ticket. This is the line item it was bought with, until the purchased ticket is moved to another order or changed to another ticket. It’s `null` if that line item was removed from the order.
 :::
 
 ::: reference
@@ -90,7 +90,7 @@ The Commerce line item in the order where the ticket was originally purchased fr
 
 **Type:** `int|null`
 
-The ID of the line item where the ticket was originally purchased from.
+The ID of the order’s line item for this ticket.
 :::
 
 ::: reference

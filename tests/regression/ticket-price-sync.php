@@ -12,8 +12,8 @@ use verbb\events\elements\Session;
 use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
 
-// Changing a ticket type's price must reach the Commerce store rows its tickets keep (`purchasables_stores`),
-// which Commerce's `price` query param and catalog pricing read. Needs a disposable application with an event
+// Changing a ticket type's price or Promotable setting must reach the Commerce store rows its tickets keep
+// (`purchasables_stores`), which Commerce's `price` query param and catalog pricing read. Needs a disposable application with an event
 // type. Fixtures, including the catalog pricing rule, roll back.
 $appPath = getenv('VERBB_TEST_APP');
 $database = getenv('VERBB_TEST_DISPOSABLE_DATABASE');
@@ -76,6 +76,7 @@ $queuedIds = static function() use ($storeId): array {
     }
     return array_map('intval', $ids);
 };
+$resetRules = static fn() => (new ReflectionMethod($commerce->getCatalogPricingRules(), '_clearCaches'))->invoke($commerce->getCatalogPricingRules());
 
 $transaction = $app->db->beginTransaction();
 try {
@@ -124,6 +125,27 @@ try {
     $ticket = Ticket::find()->id($ticketIds[0])->one();
     $check($ticket->getPrice() === 100.0, 'The ticket must read the new price.');
     $check($ticket->getPromotionalPrice() === 90.0 && $ticket->getSalePrice() === 90.0, 'The rule must take 10% off the new price, not the old one.');
+
+    // Promotional rules only cover tickets whose store row is promotable.
+    foreach ([false, true] as $promotable) {
+        $app->db->createCommand()->delete(CommerceTable::CATALOG_PRICING_QUEUE)->execute();
+        $ticketType->promotable = $promotable;
+        $save($ticketType);
+        $label = $promotable ? 'on' : 'off';
+        $stored = (new Query())->select('promotable')->distinct()->from(CommerceTable::PURCHASABLES_STORES)->where(['purchasableId' => $ticketIds])->column();
+        $check(array_map('boolval', $stored) === [$promotable], "Every store row must follow Promotable being turned $label.");
+        $check($queuedIds() === array_map('intval', $ticketIds), "Turning Promotable $label must queue catalog pricing for the type’s tickets.");
+
+        // A new request's rules, as Commerce keeps the tickets each one matched.
+        $resetRules();
+        $commerce->getCatalogPricing()->generateCatalogPrices($ticketIds);
+        $salePrice = Ticket::find()->id($ticketIds[0])->one()->getSalePrice();
+        $check($salePrice === ($promotable ? 90.0 : 100.0), "The rule must follow Promotable being turned $label: $salePrice");
+    }
+
+    $app->db->createCommand()->delete(CommerceTable::CATALOG_PRICING_QUEUE)->execute();
+    $save($ticketType);
+    $check($queuedIds() === [], 'An unchanged Promotable setting must not queue catalog pricing work.');
 } finally {
     $transaction->rollBack();
 }

@@ -13,8 +13,9 @@ use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
 use verbb\events\jobs\QueueTicketCatalogPricing;
 use verbb\events\migrations\m261215_000100_resync_ticket_store_prices;
+use verbb\events\migrations\m261225_000100_resync_ticket_promotable;
 
-// Store rows that went stale before ticket type saves kept them in step must be corrected by the upgrade migration,
+// Store rows that went stale before ticket type saves kept them in step must be corrected by the upgrade migrations,
 // in every store, with catalog pricing queued per store for the corrected tickets only. Needs a disposable application
 // with an event type. Fixtures, including the catalog pricing rule, roll back.
 $appPath = getenv('VERBB_TEST_APP');
@@ -202,6 +203,32 @@ try {
     foreach ($storeIds as $id) {
         $check($queuedIds($id) === [], "A second run must queue nothing in store $id.");
     }
+
+    // An older version turned off Promotable on the ticket type the same way.
+    $storePromotable = static fn(array $ticketIds): array => array_map('boolval', (new Query())
+        ->select('promotable')->distinct()
+        ->from(CommerceTable::PURCHASABLES_STORES)
+        ->where(['purchasableId' => $ticketIds])
+        ->column());
+    $app->db->createCommand()->update('{{%events_ticket_types}}', ['promotable' => false], ['id' => $stale->id])->execute();
+    $check($storePromotable($staleIds) === [true], 'The fixture must leave the promotable rows stale.');
+    $check(class_exists(m261225_000100_resync_ticket_promotable::class), 'Nothing corrects the stale promotable rows: the resync migration is missing.');
+
+    (new m261225_000100_resync_ticket_promotable())->safeUp();
+
+    $check($storePromotable($staleIds) === [false], 'The migration must correct every store’s row for the stale tickets.');
+    $check($storePromotable($currentIds) === [true] && $storePrices($staleIds) === [100.0], 'The migration must leave other rows and prices alone.');
+    $jobs = $eventsJobs();
+    $check(count($jobs) === 1, 'The migration must push one Events job for catalog pricing: ' . count($jobs));
+    foreach ($storeIds as $id) {
+        $jobIds = $jobs[0]['job']->ticketIdsByStore[$id] ?? [];
+        sort($jobIds);
+        $check($jobIds === $staleIds, "The job must cover only the corrected tickets in store $id.");
+    }
+
+    $clearEventsJobs();
+    (new m261225_000100_resync_ticket_promotable())->safeUp();
+    $check($eventsJobs() === [], 'A second run must push no job for promotable.');
 } finally {
     $transaction->rollBack();
 }

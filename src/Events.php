@@ -19,12 +19,14 @@ use verbb\events\gql\queries\SessionQuery;
 use verbb\events\gql\queries\TicketTypeQuery;
 use verbb\events\gql\queries\TicketQuery;
 use verbb\events\helpers\ProjectConfigData;
+use verbb\events\helpers\TicketFormats;
 use verbb\events\helpers\ElementIndexPermissions;
 use verbb\events\helpers\GqlRelations;
 use verbb\events\helpers\NestedElementPermissions;
 use verbb\events\helpers\TicketTypePermissions;
 use verbb\events\helpers\TicketCapacity;
 use verbb\events\helpers\TicketLineItems;
+use verbb\events\helpers\TicketPurchasableStoreSync;
 use verbb\events\helpers\EventQuery as EventQueryHelper;
 use verbb\events\fields\Events as EventsField;
 use verbb\events\fieldlayoutelements as LayoutFields;
@@ -74,10 +76,12 @@ use craft\commerce\elements\Order;
 use craft\commerce\events\ModifyPurchasablesTableQueryEvent;
 use craft\commerce\events\OrderStatusEvent;
 use craft\commerce\events\ProcessPaymentEvent;
+use craft\commerce\events\StoreEvent;
 use craft\commerce\services\Emails;
 use craft\commerce\services\OrderHistories;
 use craft\commerce\services\Payments;
 use craft\commerce\services\Purchasables;
+use craft\commerce\services\Stores;
 
 use yii\base\ActionEvent;
 use yii\base\Event;
@@ -92,6 +96,7 @@ use craft\feedme\services\Elements as FeedMeElements;
 use nystudio107\seomatic\services\SeoElements;
 
 use Exception;
+use Throwable;
 
 class Events extends Plugin
 {
@@ -100,7 +105,7 @@ class Events extends Plugin
 
     public bool $hasCpSection = true;
     public bool $hasCpSettings = true;
-    public string $schemaVersion = '1.2.5';
+    public string $schemaVersion = '1.2.6';
     public string $minVersionRequired = '1.4.20';
 
 
@@ -135,6 +140,9 @@ class Events extends Plugin
         McpSupport::register();
 
         if (Craft::$app->getRequest()->getIsCpRequest()) {
+            // Craft has set this to the signed-in user's language. Order emails and PDFs can switch it later.
+            TicketFormats::$requestLanguage = Craft::$app->language;
+
             ElementIndexPermissions::registerRequestHandlers();
             $this->_registerCpRoutes();
             $this->_registerElementIndexPermissions();
@@ -478,6 +486,24 @@ class Events extends Plugin
                 ['not', ['elements.type' => Ticket::class]],
                 ['exists', $validParentsQuery],
             ]);
+        });
+
+        // Tickets are given a row for each store when they're saved, so add them for a new store.
+        Event::on(Stores::class, Stores::EVENT_AFTER_SAVE_STORE, static function(StoreEvent $event): void {
+            if (!$event->isNew) {
+                return;
+            }
+
+            try {
+                TicketPurchasableStoreSync::syncAllTicketsToNewStore($event->store->id);
+            } catch (Throwable $e) {
+                // Commerce is still saving the store, so an error here would leave it without its order status and project
+                // config.
+                self::error('Unable to add existing tickets to the new store {id}, so its catalog pricing skips them: {message}', [
+                    'id' => $event->store->id,
+                    'message' => $e->getMessage(),
+                ]);
+            }
         });
 
         // Validate shared capacity before synchronous or redirect payment begins.

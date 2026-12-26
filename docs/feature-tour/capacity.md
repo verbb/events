@@ -82,6 +82,10 @@ A purchased ticket disabled with its **Enabled in System** switch doesn’t hold
 
 Moving an enabled, active purchased ticket to another ticket on its edit page also needs enough remaining capacity for that ticket. The seats it holds before the move count as free, so it can move within a full session or event. A move to another ticket type needs that type’s **Seats Per Ticket**.
 
+Refunds and ticket downloads go by the order’s line items. To swap a ticket for another one on the same order, change the order’s line items first, then change **Ticket** on the purchased ticket. Saving it moves it to the new ticket’s line item, if that has fewer purchased tickets than its quantity. Otherwise it stays on the line item it was bought with. If you changed the purchased ticket first, save it again after changing the order.
+
+Do this before refunding any of those tickets, so the refund can find them. If the new tickets cost less, refund the difference first, then refund a ticket.
+
 ### Order Status Changes
 
 When a Commerce order moves to one of the configured **Release Capacity Order Statuses** (Settings → Events → Tickets), Events automatically cancels all active purchased tickets for that order.

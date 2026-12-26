@@ -56,6 +56,7 @@ class TicketQuery extends PurchasableQuery
     private ?array $_arrayRows = null;
     private ?array $_arrayParents = null;
     private ?int $_storeSiteId = null;
+    private ?EventQuery $_eventQuery = null;
 
 
     // Public Methods
@@ -314,11 +315,81 @@ class TicketQuery extends PurchasableQuery
 
     private function _loadParents(array $rows): array
     {
-        return ParentElements::load([
-            Event::class => array_column($rows, 'eventId'),
-            Session::class => array_column($rows, 'sessionId'),
-            TicketType::class => array_column($rows, 'typeId'),
-        ]);
+        $eventSiteIds = $this->_getOtherEventSiteIds(array_column($rows, 'eventId'));
+        $ids = $siteIds = [];
+
+        foreach ([Event::class => 'eventId', Session::class => 'sessionId', TicketType::class => 'typeId'] as $class => $column) {
+            $ids[$class] = array_column($rows, $column);
+
+            if (!$eventSiteIds) {
+                continue;
+            }
+
+            // A ticket's session and ticket type are on the same sites as its event
+            foreach ($rows as $row) {
+                if (isset($row[$column], $eventSiteIds[$row['eventId'] ?? 0])) {
+                    $siteIds[$class][$row[$column]] = $eventSiteIds[$row['eventId']];
+                }
+            }
+        }
+
+        return ParentElements::load($ids, [], $siteIds);
+    }
+
+    /**
+     * Returns the site each event should be loaded from, for the ones that shouldn't come from the current site.
+     *
+     * When the `hasEvent` criteria name one site, events are loaded from it. With several, an event can be missing or
+     * disabled on the current site and still be found through another one.
+     */
+    private function _getOtherEventSiteIds(array $eventIds): array
+    {
+        $sites = Craft::$app->getSites();
+        $currentSiteId = $sites->getCurrentSite()->id;
+
+        // Preparing the ticket query has already resolved the event query's site to one or more IDs
+        $siteIds = array_values(array_unique(array_map('intval', (array)$this->_eventQuery?->siteId)));
+        $eventIds = array_values(array_unique(array_filter($eventIds)));
+
+        if (!$eventIds || !array_diff($siteIds, [$currentSiteId])) {
+            return [];
+        }
+
+        if (count($siteIds) === 1) {
+            return array_fill_keys($eventIds, $siteIds[0]);
+        }
+
+        // Run the criteria again for just these events, so that a site only counts where the event matches them. The site is
+        // picked here, as Craft's `unique()` finds nothing on MySQL for criteria with a `search`.
+        $matches = (clone $this->_eventQuery)
+            ->select(new Expression("CONCAT([[events_events.id]], ':', [[elements_sites.siteId]])"))
+            ->andWhere(['events_events.id' => $eventIds])
+            ->siteId(array_values(array_unique([$currentSiteId, ...$siteIds])))
+            ->unique(false)
+            ->offset(null)
+            ->indexBy(null)
+            ->column();
+
+        $matchedSiteIds = [];
+
+        foreach ($matches as $match) {
+            [$eventId, $siteId] = array_map('intval', explode(':', $match));
+            $matchedSiteIds[$eventId][] = $siteId;
+        }
+
+        $eventSiteIds = [];
+
+        // Criteria can name disabled sites by their IDs, so those come last rather than being left out
+        $orderedSiteIds = [...$sites->getAllSiteIds(), ...$sites->getAllSiteIds(true)];
+
+        foreach ($matchedSiteIds as $eventId => $eventMatches) {
+            // An event that matches on the current site is still loaded from there, otherwise the first site in order
+            if (!in_array($currentSiteId, $eventMatches, true)) {
+                $eventSiteIds[$eventId] = current(array_intersect($orderedSiteIds, $eventMatches));
+            }
+        }
+
+        return $eventSiteIds;
     }
 
     private function _resolveStoreSiteId(mixed $siteId): ?int
@@ -412,6 +483,8 @@ class TicketQuery extends PurchasableQuery
 
     private function _applyHasEventParam(): void
     {
+        $this->_eventQuery = null;
+
         if (!isset($this->hasEvent)) {
             return;
         }
@@ -426,17 +499,16 @@ class TicketQuery extends PurchasableQuery
             return;
         }
 
+        // Tickets aren't localized, so they only have a primary site row. Match events by ID alone, on the event query's
+        // own site, rather than on the ticket's.
         $eventQuery->limit = null;
-        $eventQuery->select(new Expression("CONCAT([[events_events.id]], ':', [[elements_sites.siteId]])"));
-
-        // Correlate owner visibility to the child element's site as well as its event ID.
+        $eventQuery->select(['events_events.id']);
         $eventQuery->andWhere(['not', ['events_events.id' => null]]);
 
-        $this->subQuery->andWhere([
-            'in',
-            new Expression("CONCAT([[events_tickets.eventId]], ':', [[elements_sites.siteId]])"),
-            $eventQuery,
-        ]);
+        $this->subQuery->andWhere(['in', 'events_tickets.eventId', $eventQuery]);
+
+        // Kept to work out which site to load each ticket's event from
+        $this->_eventQuery = $eventQuery;
     }
 
     private function _normalizeCacheTagIds(mixed $value): array

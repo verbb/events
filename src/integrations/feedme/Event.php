@@ -103,6 +103,16 @@ class Event extends Element
             $this->element->siteId = $siteId;
         }
 
+        // Start new events with the event type's Default Status for this site, as the control panel does. Other sites get
+        // theirs when the event is propagated, and a mapped Enabled value is applied after this.
+        $enabled = $this->element->getType()->getSiteSettings()[$this->element->siteId]->enabledByDefault ?? true;
+
+        if (Craft::$app->getIsMultiSite() && count($this->element->getSupportedSites()) > 1) {
+            $this->element->setEnabledForSite($enabled);
+        } else {
+            $this->element->enabled = $enabled;
+        }
+
         return $this->element;
     }
 

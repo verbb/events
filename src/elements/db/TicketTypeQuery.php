@@ -43,6 +43,7 @@ class TicketTypeQuery extends ElementQuery implements NestedElementQueryInterfac
     protected array $defaultOrderBy = ['elements_owners.sortOrder' => SORT_ASC, 'elements.id' => SORT_ASC];
 
     private ?ElementInterface $_owner = null;
+    private ?array $_siteOwners = null;
 
 
     // Public Methods
@@ -201,8 +202,8 @@ class TicketTypeQuery extends ElementQuery implements NestedElementQueryInterfac
 
     public function createElement(array $row): ElementInterface
     {
-        if (isset($this->_owner)) {
-            $row['owner'] = $this->_owner;
+        if ($owner = $this->_getOwnerForSite((int)($row['siteId'] ?? 0))) {
+            $row['owner'] = $owner;
         }
 
         return parent::createElement($row);
@@ -367,6 +368,20 @@ class TicketTypeQuery extends ElementQuery implements NestedElementQueryInterfac
     // Private Methods
     // =========================================================================
 
+    // Results take their site from their event, so when the query covers other sites, each needs the event from its own.
+    private function _getOwnerForSite(int $siteId): ?ElementInterface
+    {
+        if (!$this->_owner || !$siteId || !$this->_owner->siteId || $siteId === (int)$this->_owner->siteId) {
+            return $this->_owner;
+        }
+
+        if ($this->_siteOwners === null || $this->_siteOwners[0] !== $this->_owner) {
+            $this->_siteOwners = [$this->_owner, []];
+        }
+
+        return ($this->_siteOwners[1][$siteId] ??= Craft::$app->getElements()->getElementById($this->_owner->id, Event::class, $siteId, ['trashed' => null]) ?? false) ?: null;
+    }
+
     private function _normalizeOwnerId(mixed $value): ?array
     {
         if ($value === []) {
@@ -438,6 +453,8 @@ class TicketTypeQuery extends ElementQuery implements NestedElementQueryInterfac
             return;
         }
 
+        // Look for events on the sites this query is for, unless the criteria name their own
+        $eventQuery->siteId ??= $this->siteId;
         $eventQuery->limit = null;
         $eventQuery->select(new Expression("CONCAT([[events_events.id]], ':', [[elements_sites.siteId]])"));
 

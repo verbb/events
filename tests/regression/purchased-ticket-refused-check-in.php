@@ -199,6 +199,38 @@ try {
     $save($given);
     $check($load($id)->checkedIn && $load($id)->checkedInDate !== null, 'Saving a ticket after a failed check-out doesn’t check it out.');
 
+    // Saving a ticket after a failed or refused check-in or check-out doesn't undo a change made since.
+    $given = $load($id);
+    $failCheckOut($given);
+    $check($service->checkOutPurchasedTicket($load($id)), 'The fixture ticket checks out.');
+    $save($given);
+    $check($notCheckedIn($load($id)), 'Saving a ticket after a failed check-out must not undo a later check-out.');
+    $given = $load($id);
+    $failCheckIn($given);
+    $check($service->checkInPurchasedTicket($load($id)), 'The fixture ticket checks in.');
+    $save($given);
+    $check($load($id)->checkedIn && $load($id)->checkedInDate !== null, 'Saving a ticket after a failed check-in must not undo a later check-in.');
+
+    // This ticket was loaded as checked in, and has been checked out since.
+    $given = $load($id);
+    $service->checkOutPurchasedTicket($load($id));
+    $check(!$checkIn($refuse, $given) && $notCheckedIn($given), 'The check-in of a ticket that was checked out meanwhile is refused.');
+    $check($service->checkInPurchasedTicket($load($id)), 'The fixture ticket checks in.');
+    $save($given);
+    $check($load($id)->checkedIn && $load($id)->checkedInDate !== null, 'Saving a ticket after a refused check-in must not undo a later check-in.');
+
+    // A listener saved this check-in before it was refused.
+    $service->checkOutPurchasedTicket($load($id));
+    $given = $load($id);
+    $check(!$checkIn(static function(PurchasedTicketEvent $event) use ($save): void {
+        $save($event->purchasedTicket);
+        $event->isValid = false;
+    }, $given) && $given->checkedIn, 'The check-in a listener saved is refused.');
+    $check($service->checkOutPurchasedTicket($load($id)), 'The fixture ticket checks out.');
+    $save($given);
+    $check($notCheckedIn($load($id)), 'Saving a ticket after a refused check-in must not undo a later check-out.');
+    $service->checkInPurchasedTicket($load($id));
+
     // A cancellation goes ahead when only its check-out can't be saved, and keeps the check-in, as when a listener prevents
     // the check-out.
     $checkedInDate = $load($id)->checkedInDate;

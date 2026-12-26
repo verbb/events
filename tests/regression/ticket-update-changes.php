@@ -153,6 +153,11 @@ try {
             $ticketType->price = 60;
             $save($ticketType);
         },
+        'promotable turned off' => static function(Event $event) use ($save): void {
+            $ticketType = TicketType::find()->eventId($event->id)->one();
+            $ticketType->promotable = false;
+            $save($ticketType);
+        },
         'ticket type renamed' => static function(Event $event) use ($save): void {
             $ticketType = TicketType::find()->eventId($event->id)->one();
             $ticketType->title = 'Balcony';
@@ -212,12 +217,15 @@ try {
         $price = $name === 'price raised' ? 60.0 : 10.0;
         $check(array_unique(array_map('floatval', $prices)) === [$price], "Every ticket stores its ticket type’s current price ($name): " . json_encode($prices));
 
-        if ($name === 'price raised') {
+        $promotable = (new Query())->select(['promotable'])->from(CommerceTable::PURCHASABLES_STORES)->where(['purchasableId' => $ids])->column();
+        $check(array_unique(array_map('boolval', $promotable)) === [$name !== 'promotable turned off'], "Every ticket stores whether it’s promotable ($name): " . json_encode($promotable));
+
+        if (in_array($name, ['price raised', 'promotable turned off'], true)) {
             $queued = [];
             foreach (CatalogPricingQueueRecord::findAll(['type' => CatalogPricingQueueRecord::TYPE_PURCHASABLE]) as $record) {
                 $queued = array_merge($queued, array_map('intval', $record->getIds() ?? []));
             }
-            $check(in_array(max($ids), $queued, true), 'Catalog pricing is queued again for the ticket whose price was corrected.');
+            $check(in_array(max($ids), $queued, true), 'Catalog pricing is queued again for the ticket whose stored value was corrected.');
         }
 
         $stored = (new Query())->select(['description'])->from(CommerceTable::PURCHASABLES)->where(['id' => $ids])->orderBy(['id' => SORT_ASC])->column();
@@ -227,7 +235,7 @@ try {
         $check($stored === $current, "Every ticket stores its current name ($name): " . json_encode([$stored, $current]));
 
         $runSearchJobs($since);
-        $word = ['price raised' => 'standard', 'ticket type renamed' => 'balcony', 'session rescheduled' => 'standard', 'event renamed' => 'winter gala', 'title format changed' => 'admit one'][$name];
+        $word = ['price raised' => 'standard', 'promotable turned off' => 'standard', 'ticket type renamed' => 'balcony', 'session rescheduled' => 'standard', 'event renamed' => 'winter gala', 'title format changed' => 'admit one'][$name];
         foreach ($ids as $id) {
             $check(str_contains($keywords($id), $word), "Every ticket is indexed by its current names ($name): " . $keywords($id));
         }

@@ -423,7 +423,7 @@ $purchasedTickets = \verbb\events\elements\PurchasedTicket::find()
 ::: reference
 ### `lineItemId`
 
-Narrows the query results based on the Commerce line items the purchased tickets were bought in, per the line items’ IDs.
+Narrows the query results based on the Commerce line items the purchased tickets belong to, per the line items’ IDs.
 
 ::: code
 ```twig Twig

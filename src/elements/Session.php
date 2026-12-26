@@ -15,6 +15,7 @@ use verbb\events\elements\traits\PurchasedTicketTrait;
 use verbb\events\fieldlayoutelements\SessionStartDateTimeField;
 use verbb\events\frequencies;
 use verbb\events\helpers\NestedElementPermissions;
+use verbb\events\helpers\OwnerEvents;
 use verbb\events\helpers\TicketDescriptions;
 use verbb\events\helpers\TimeZones;
 use verbb\events\models\EventType;
@@ -585,9 +586,7 @@ class Session extends Element implements NestedElementInterface
                 return null;
             }
 
-            $this->_primaryOwner = Craft::$app->getElements()->getElementById($primaryOwnerId, Event::class, $this->siteId, [
-                'trashed' => null,
-            ]) ?? false;
+            $this->_primaryOwner = OwnerEvents::get($this, $primaryOwnerId) ?? false;
 
             if (!$this->_primaryOwner) {
                 throw new InvalidConfigException("Invalid owner ID: $primaryOwnerId");
@@ -613,9 +612,7 @@ class Session extends Element implements NestedElementInterface
                 return $this->getPrimaryOwner();
             }
 
-            $this->_owner = Craft::$app->getElements()->getElementById($ownerId, Event::class, $this->siteId, [
-                'trashed' => null,
-            ]) ?? false;
+            $this->_owner = OwnerEvents::get($this, $ownerId) ?? false;
 
             if (!$this->_owner) {
                 throw new InvalidConfigException("Invalid owner ID: $ownerId");
@@ -1192,7 +1189,7 @@ class Session extends Element implements NestedElementInterface
             }
 
             // Check if we should update any other recurring sessions
-            $this->occurrenceRange?->updateSessions($this);
+            TicketDescriptions::syncTogether(fn() => $this->occurrenceRange?->updateSessions($this));
 
             // The title is still the placeholder from validation when a custom range is left to save this session, and it
             // might not be within the range. Use the title for the dates it now has.
@@ -1452,6 +1449,22 @@ class Session extends Element implements NestedElementInterface
 
     // Protected Methods
     // =========================================================================
+
+    protected function cacheTags(): array
+    {
+        // An event's dates come from its sessions, and event queries filter and sort by them. Clear the same cached event
+        // lists as saving the event does. Craft already clears anything cached for the event itself.
+        try {
+            $event = $this->getOwner();
+        } catch (InvalidConfigException) {
+            return [];
+        }
+
+        return $event ? [
+            'element::' . Event::class . '::*',
+            'element::' . Event::class . "::eventType:$event->typeId",
+        ] : [];
+    }
 
     protected function defineRules(): array
     {

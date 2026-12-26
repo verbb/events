@@ -3,11 +3,16 @@
 use craft\db\Query;
 use craft\db\Table;
 use craft\elements\User;
+use craft\events\InvalidateElementCachesEvent;
+use craft\events\PopulateElementsEvent;
+use craft\queue\jobs\UpdateSearchIndex;
+use craft\services\Elements;
 use verbb\events\Events;
 use verbb\events\elements\Event;
 use verbb\events\elements\Session;
 use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
+use verbb\events\elements\db\SessionQuery;
 
 // Session titles are rendered from the Session Title Format and the session's shared dates. Every site the session is
 // on must get the current title, not only the site it was saved in. Needs a second site the event type is enabled
@@ -137,10 +142,116 @@ try {
     $app->drafts->applyDraft($draft);
     $check($storedTitle($added->id, $siteId) === 'Retitled again 2027-03-03', 'Applying from the second site uses the draft’s title on the first: ' . $storedTitle($added->id, $siteId));
     $check($storedTitle($added->id, $otherSiteId) === 'Second site title 2027-03-03', 'The second site keeps its own event title: ' . $storedTitle($added->id, $otherSiteId));
+
+    // Renaming the event updates its sessions' titles, without anything on the sessions being changed.
+    $dateUpdated = static fn() => (new Query())->select(['dateUpdated'])->from(Table::ELEMENTS)->where(['id' => $added->id])->scalar();
+    $app->db->createCommand()->update(Table::ELEMENTS, ['dateUpdated' => '2026-01-01 00:00:00'], ['id' => $added->id])->execute();
+    $lastJobId = (int)(new Query())->from(Table::QUEUE)->max('[[id]]');
+    $event = Event::find()->id($event->id)->siteId($siteId)->status(null)->one();
+    $event->title = 'Renamed';
+    $clears = [];
+    $app->elements->on(Elements::EVENT_INVALIDATE_CACHES, static function(InvalidateElementCachesEvent $clearEvent) use (&$clears, $session, $added): void {
+        if ($ids = array_intersect([$session->id, $added->id], array_map(static fn(string $tag): int => (int)substr($tag, 9), $clearEvent->tags))) {
+            $clears[] = $ids;
+        }
+    });
+    $save($event);
+    // Everything here is in one transaction, so the caches are only cleared when it ends
+    $check($clears === [], 'The sessions’ caches aren’t cleared until the event’s transaction is over.');
+    $renamedIds = [$session->id, $added->id];
+    $check($storedTitle($added->id, $siteId) === 'Renamed 2027-03-03', 'Renaming the event updates its session titles: ' . $storedTitle($added->id, $siteId));
+    $check($storedTitle($added->id, $otherSiteId) === 'Second site title 2027-03-03', 'Renaming it on one site leaves the other site’s titles: ' . $storedTitle($added->id, $otherSiteId));
+    $check($dateUpdated() === '2026-01-01 00:00:00', 'Renaming the event doesn’t save its sessions.');
+    $ticket = Ticket::find()->eventId($event->id)->sessionId($session->id)->status(null)->one();
+    $check((new Query())->select(['description'])->from('{{%commerce_purchasables}}')->where(['id' => $ticket->id])->scalar() === 'Adult - Renamed 2027-02-02', 'Commerce’s ticket name follows the session’s new title.');
+    $indexed = [];
+    foreach ((new Query())->select(['job'])->from(Table::QUEUE)->where(['>', 'id', $lastJobId])->column() as $job) {
+        $job = $app->getQueue()->serializer->unserialize(is_resource($job) ? stream_get_contents($job) : $job);
+        if ($job instanceof UpdateSearchIndex && $job->elementType === Session::class) {
+            array_push($indexed, ...(array)$job->elementId);
+        }
+    }
+    $check(in_array($added->id, $indexed, true), 'The renamed sessions are indexed again for search.');
+
+    $otherEvent = Event::find()->id($event->id)->siteId($otherSiteId)->status(null)->one();
+    $otherEvent->title = 'Umbenannt';
+    $save($otherEvent);
+    $check($storedTitle($added->id, $otherSiteId) === 'Umbenannt 2027-03-03' && $storedTitle($added->id, $siteId) === 'Renamed 2027-03-03', 'Renaming it on the second site updates the titles there: ' . $storedTitle($added->id, $otherSiteId));
+
+    // A draft that only changes the event's title
+    $event = Event::find()->id($event->id)->siteId($siteId)->status(null)->one();
+    $draft = $app->drafts->createDraft($event, $userId);
+    $draft->title = 'Renamed in a draft';
+    $save($draft);
+    $check($storedTitle($added->id, $siteId) === 'Renamed 2027-03-03', 'Renaming the event in a draft leaves live session titles alone.');
+    $app->drafts->applyDraft($draft);
+    $check($storedTitle($added->id, $siteId) === 'Renamed in a draft 2027-03-03', 'Applying the draft updates the session titles: ' . $storedTitle($added->id, $siteId));
+
+    // Saving the event without changing anything the titles use doesn't write them again.
+    $app->db->enableLogging = true;
+    Craft::getLogger()->flushInterval = PHP_INT_MAX;
+    $titleWrites = static fn(): int => count(array_filter(Craft::getLogger()->messages, static fn(array $message): bool => is_string($message[0]) && preg_match('/^UPDATE \S*elements_sites\S* SET \S*title\S*=/', $message[0]) && preg_match("/elementId\S*=(?:$session->id|$added->id)\b/", $message[0])));
+    $written = $titleWrites();
+    $save(Event::find()->id($event->id)->siteId($siteId)->status(null)->one());
+    $check($titleWrites() === $written, 'Saving the event unchanged writes no session titles.');
+    $event = Event::find()->id($event->id)->siteId($siteId)->status(null)->one();
+    $event->title = 'Renamed for logging';
+    $save($event);
+    $check($titleWrites() > $written, 'The check above would notice a title being written.');
+
+    // Someone moves a session once the save has loaded it. Their title is newer, so it's kept.
+    $isMoved = false;
+    yii\base\Event::on(SessionQuery::class, SessionQuery::EVENT_AFTER_POPULATE_ELEMENTS, static function(PopulateElementsEvent $populateEvent) use (&$isMoved, $app, $added, $siteId): void {
+        foreach ($populateEvent->elements as $element) {
+            if (!$isMoved && $element instanceof Session && $element->id === $added->id && $element->siteId === $siteId && in_array('_updateSessionTitles', array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 'function'), true)) {
+                $isMoved = true;
+                $app->db->createCommand()->update(Table::ELEMENTS_SITES, ['title' => 'Moved meanwhile'], ['elementId' => $added->id, 'siteId' => $siteId])->execute();
+            }
+        }
+    });
+    $event = Event::find()->id($event->id)->siteId($siteId)->status(null)->one();
+    $event->title = 'Renamed meanwhile';
+    $save($event);
+    $check($isMoved && $storedTitle($added->id, $siteId) === 'Moved meanwhile', 'A title saved while the event is being saved is kept: ' . $storedTitle($added->id, $siteId));
+    $check($storedTitle($session->id, $siteId) === 'Renamed meanwhile 2027-02-02', 'The event’s other sessions are updated: ' . $storedTitle($session->id, $siteId));
+
+    // Each site writes dates its own way
+    $type->sessionTitleFormat = '{event.title} {startDate|date("short")}';
+    $event = Event::find()->id($event->id)->siteId($siteId)->status(null)->one();
+    $event->title = 'Renamed with a short date';
+    $save($event);
+
+    foreach ([$siteId, $otherSiteId] as $id) {
+        $date = $app->getI18n()->getLocaleById($app->sites->getSiteById($id)->language)->getFormatter()->asDate(new DateTime('2027-02-02'), 'short');
+        $check(str_ends_with($storedTitle($session->id, $id), " $date"), "Site $id has its own date format: " . $storedTitle($session->id, $id));
+    }
+
+    // A format that can't be rendered, such as one with a field that's been removed, leaves the titles alone.
+    $title = $storedTitle($session->id, $siteId);
+    $type->sessionTitleFormat = '{event.title} {removedField}';
+    $event = Event::find()->id($event->id)->siteId($siteId)->status(null)->one();
+    $event->title = 'Renamed with a broken format';
+    try {
+        $save($event);
+        $error = null;
+    } catch (Throwable $e) {
+        $error = $e->getMessage();
+    }
+    $check($error === null, "The event can be saved when its session titles can’t be rendered: $error");
+    $check($storedTitle($session->id, $siteId) === $title, 'The session keeps its title: ' . $storedTitle($session->id, $siteId));
+
+    // A format without anything from the event leaves stored titles alone.
+    $type->sessionTitleFormat = 'Starts {startDate|date("Y-m-d")}';
+    $event = Event::find()->id($event->id)->siteId($siteId)->status(null)->one();
+    $event->title = 'Renamed once more';
+    $save($event);
+    $check($storedTitle($session->id, $siteId) === $title, 'Renaming the event leaves titles alone when their format doesn’t use it.');
 } finally {
     if ($transaction->isActive) {
         $transaction->rollBack();
     }
 }
+
+$check(($clears[0] ?? []) === $renamedIds, 'Renaming the event clears the caches of all its sessions at once: ' . json_encode($clears));
 
 echo "Passed $checks multi-site session title checks on PHP " . PHP_VERSION . ".\n";

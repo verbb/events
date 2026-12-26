@@ -69,6 +69,9 @@ try {
     $tab = $type->getTicketTypeFieldLayout()->getTabs()[0];
     $tab->setElements([...$tab->getElements(), new CustomField($field)]);
     $check(Events::$plugin->getEventTypes()->saveEventType($type), 'The event type can be saved.');
+    $otherType = new EventType(['name' => 'Purchased title without order', 'handle' => 'purchasedTitleWithoutOrder', 'purchasedTicketTitleFormat' => '{event.title} {orderId}']);
+    $otherType->setSiteSettings([$siteId => new EventTypeSite(['siteId' => $siteId, 'hasUrls' => false])]);
+    $check(Events::$plugin->getEventTypes()->saveEventType($otherType), 'Another event type can be saved.');
 
     $event = new Event(['typeId' => $type->id, 'siteId' => $siteId, 'title' => 'Spring Concert', 'postDate' => new DateTime('-1 day')]);
     $save($event);
@@ -141,6 +144,52 @@ try {
     }
 
     $check($orderQueries() === $queries + 1, 'The reference is looked up once for the request, got ' . ($orderQueries() - $queries) . ' order queries.');
+
+    // A list looks up all its orders' references together, and only for the event types whose format names `order`.
+    $otherEvent = new Event(['typeId' => $otherType->id, 'siteId' => $siteId, 'title' => 'Winter Concert', 'postDate' => new DateTime('-1 day')]);
+    $save($otherEvent);
+    $listed = [];
+    $listedOrders = [];
+
+    foreach (range(1, 4) as $i) {
+        $listedOrder = new Order(['number' => Commerce::getInstance()->getCarts()->generateCartNumber(), 'email' => 'attendee@example.com', 'reference' => "LIST-$i"]);
+        $save($listedOrder);
+        // Two tickets on each order, and one for an event that doesn't use it
+        foreach ([$event, $event, $otherEvent] as $listedEvent) {
+            $listedTicket = new PurchasedTicket(['eventId' => $listedEvent->id, 'orderId' => $listedOrder->id, 'checkedIn' => false]);
+            $save($listedTicket);
+            $listed[$listedTicket->id] = $listedEvent === $event ? "LIST-$i" : "Winter Concert $listedOrder->id";
+        }
+
+        $listedOrders[] = $listedOrder;
+    }
+
+    foreach (['', null] as $reference) {
+        // An order without a reference, and no order
+        $listedOrder = $reference === '' ? new Order(['number' => Commerce::getInstance()->getCarts()->generateCartNumber(), 'email' => 'attendee@example.com']) : null;
+        $listedOrder && $save($listedOrder);
+        $listedTicket = new PurchasedTicket(['eventId' => $event->id, 'orderId' => $listedOrder?->id, 'checkedIn' => false]);
+        $save($listedTicket);
+        $listed[$listedTicket->id] = 'Spring Concert';
+    }
+
+    $type->purchasedTicketTitleFormat = '{order.reference}';
+    $references->setValue(null, []);
+    $list = static fn(array $ids): array => array_map(static fn(PurchasedTicket $listedTicket) => $listedTicket->title, PurchasedTicket::find()->id($ids)->status(null)->indexBy('id')->orderBy(['elements.id' => SORT_ASC])->all());
+    $complete = array_keys(array_filter($listed, static fn(string $title) => $title !== 'Spring Concert'));
+    $queries = $orderQueries();
+    $titles = $list($complete);
+    $check($orderQueries() === $queries + 1, 'A list of ' . count($complete) . ' purchased tickets from 4 orders looks their references up in one query, got ' . ($orderQueries() - $queries) . '.');
+    $check($titles === array_intersect_key($listed, $titles) && count($titles) === count($complete), 'Each one shows its own order’s reference, got ' . json_encode($titles) . '.');
+    $references->setValue(null, []);
+    $check($list(array_keys($listed)) === $listed, 'Orders without a reference, and purchased tickets without an order, keep the default title.');
+    $references->setValue(null, []);
+    $queries = $orderQueries();
+    $list(array_keys(array_filter($listed, static fn(string $title) => str_starts_with($title, 'Winter'))));
+    $check($orderQueries() === $queries && $references->getValue() === [], 'A list whose formats don’t name the order doesn’t look any up.');
+    $check($app->elements->deleteElement($listedOrders[3]), 'A listed order can be trashed.');
+    $references->setValue(null, []);
+    $check(array_values(array_unique($list($complete))) === ['LIST-1', "Winter Concert {$listedOrders[0]->id}", 'LIST-2', "Winter Concert {$listedOrders[1]->id}", 'LIST-3', "Winter Concert {$listedOrders[2]->id}", 'Spring Concert', "Winter Concert {$listedOrders[3]->id}"], 'A list leaves out a trashed order’s reference.');
 
     // The rest of the order, its line items and the customer stay out of reach, and a typo can't render either. Each
     // of them keeps the default title and says why in the log, once per format.

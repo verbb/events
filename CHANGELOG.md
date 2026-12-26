@@ -12,16 +12,36 @@
 - The ticket picker on purchased tickets now opens on tickets for current and upcoming sessions. Tickets for past sessions are still under “All tickets”. ([#202](https://github.com/verbb/events/issues/202))
 - Ticket types deleted while editing a live event are now deleted when the event is saved, rather than straight away.
 - On Craft 5.12.8 and later, creating, editing, duplicating, restoring and deleting the sessions and ticket types of existing events now needs the “Edit events” permission. Craft already refuses to save them without it, but the control panel still offered to. Give “Edit events” to users who only manage sessions or ticket types.
+- Ticket queries with the `hasEvent` param now take each ticket’s title, event, session and ticket type from the site named in the event criteria, instead of the current site. This includes GraphQL ticket queries with a `site` argument.
+- `verbb\events\elements\Event::updateTickets()` now throws an exception when a ticket can’t be created.
 - Improved the performance of ticket listings when a catalog pricing rule changes the regular price.
+- Improved the performance of ticket queries with the `hasEvent` param.
+- Improved the performance of GraphQL queries for sessions and ticket types, and for tickets that include their session.
+- Improved the performance of tickets and purchased tickets when their event, session or ticket type has been deleted.
+- Improved the performance of deleting and restoring events with a lot of sessions, and of deleting all occurrences of a recurring session.
 
 ### Fixed
 - Fixed a high-severity SQL injection vulnerability affecting sites with Craft’s MCP server enabled.
+- Fixed the Events 2 upgrade only keeping one ticket type’s custom fields for each event type, which hid attendee details on purchased tickets. Updating restores details for fields that are still in the event type’s field layout. Any it can’t restore are listed in Craft’s logs, so check those before resaving purchased tickets, as that removes the details for good.
+- Fixed attendee details missing from purchased tickets upgraded from Events 2 with Events 3.0.20 or earlier.
+- Fixed ticket queries with the `hasEvent` param, and GraphQL ticket queries, returning nothing on secondary sites.
 - Fixed deleting a session or ticket type from an event draft also deleting it from the live event. It’s now deleted from the live event when the draft is applied.
 - Fixed applying an event draft, or saving unsaved edits, putting back an older Capacity, Post Date or Expiry Date when they’d since been changed on the live event. Check these fields before applying drafts that were open during the update.
 - Fixed an error when opening or applying an event draft, or an event with unsaved changes, after a session had been added to the live event. Drafts that were already affected can be opened again.
 - Fixed changing the Session Title Format, or resaving sessions or ticket types, moving their event’s Date Updated back on Craft 5.12.0 to 5.12.8. Applying an older event draft could then overwrite newer changes to the live event.
+- Fixed an event’s start and end dates including sessions that are disabled for the site, which kept past events in lists of upcoming events and sorted others by the wrong date. If your Event URI Format uses `startDate` or `endDate`, the URLs of events with sessions that are disabled for a site can change the next time they’re saved.
+- Fixed catalog pricing promotions ignoring changes to a ticket type’s Promotable setting for tickets that already exist. Updating corrects existing tickets once the queue has run, so some may start or stop being discounted.
+- Fixed session queries with `owner(event)` or `primaryOwner(event)`, and ticket type queries with `owner(event)`, returning the wrong site for results on other sites, which could overwrite content when saving them.
+- Fixed resaving or saving a purchased ticket undoing a cancellation, restore, check-in or check-out made after it was loaded.
+- Fixed ticket names in Commerce’s order editor, purchased ticket search results and session titles on other sites staying out of date after updating, when an event, session or ticket type was renamed or rescheduled before 3.5.0. They’re corrected in the queue after updating. ([#182](https://github.com/verbb/events/issues/182))
+- Fixed cached templates showing the wrong availability after tickets were sold, cancelled or restored.
+- Fixed cached event lists and GraphQL results that eager-load tickets not including new tickets.
+- Fixed cached event lists and GraphQL results not updating when a session’s dates changed.
 - Fixed changes to several occurrences of a recurring session removing or sharing the other occurrences’ Matrix, Addresses and Content Block content, or entries in their CKEditor fields.
 - Fixed partial refunds cancelling tickets that were still paid for, such as when the refunded ticket had already been cancelled, its line item had been removed, or the order had been refunded before.
+- Fixed refunds not cancelling purchased tickets whose ticket had been permanently deleted, or cancelling another ticket on the order instead.
+- Fixed full refunds not cancelling purchased tickets that no longer had a line item on the order.
+- Fixed ticket downloads and partial refunds missing a purchased ticket after it was changed to another ticket on the same order.
 - Fixed tickets keeping the old price or name in Commerce when a ticket type, session, event or the Ticket Title Format was changed while ticket updates were running.
 - Fixed updating from 3.4.0 or earlier raising ticket type capacities for every session, on events upgraded from Events 2 that have had sessions added.
 - Fixed the Events 2 upgrade not keeping tax and shipping categories, which charged tickets at the store’s default. Event types whose tickets used different categories still need to be set by hand, and the upgrade now names them.
@@ -29,8 +49,12 @@
 - Fixed Craft being unable to restore its backup on MySQL when the Events 2 upgrade fails.
 - Fixed running the Events 2 upgrade again after it failed creating duplicate sessions, ticket types and tickets. It now stops and explains how to restore the backup first.
 - Fixed the Events 2 upgrade putting recently deleted tickets back on sale. Any that had been sold are kept but disabled, so their purchased tickets keep their details.
+- Fixed events losing their titles in the Events 2 upgrade when their event type had no field layout. Updating restores the titles of events that are still missing one.
+- Fixed some purchased tickets upgraded from Events 2 with Events 3.0.20 or earlier not being linked to their ticket and ticket type.
 - Fixed the Events 2 upgrade replacing translated ticket fields and ticket type titles with the primary site’s. Translated Matrix fields still get the primary site’s entries, so check those after upgrading.
 - Fixed an event’s `startDate` and `endDate` being empty or incomplete on drafts, revisions and previews.
+- Fixed previews of edited events not listing the event’s tickets.
+- Fixed session titles, and the ticket names that include them, keeping an event’s old title or other details when the Session Title Format uses them and the event was changed.
 - Fixed an event’s URL and Generated Fields changing to today’s date when applying a draft or reverting to a revision, if they use the event’s `startDate` or `endDate`. To correct any that are already wrong, run `php craft resave/events-events`.
 - Fixed a refused save of an event’s changes still saving its live sessions, which could give them the event’s unpublished title when the Session Title Format uses it.
 - Fixed a draft’s ticket type order being lost when it’s applied after the live event has been saved, on Craft 5.12.6 and later.
@@ -38,6 +62,10 @@
 - Fixed the Ticket Status panel showing for events that haven’t been published yet, where its “Apply ticket updates” button published the event.
 - Fixed the Ticket Status panel showing “Apply ticket updates” and “Retry ticket updates” buttons that did nothing to users who can view an event but not edit it.
 - Fixed the pending ticket updates notice not clearing for event types on multiple sites that don’t include the primary site.
+- Fixed ticket updates being marked as complete when a ticket couldn’t be created. The event now shows the reason, and the update can be retried.
+- Fixed tickets staying enabled after their session or ticket type was disabled for every site, on event types enabled for more than one site. Enabling one again needs ticket updates applied, as it already does for event types on one site.
+- Fixed saving an event type being slow when its Ticket Title Format changes and it has a lot of tickets. Ticket names are now updated in the queue.
+- Fixed saving an event, or changing all occurrences of a session, checking ticket names separately for every session.
 - Fixed ticket updates showing as running for an hour after their queue job was killed.
 - Fixed an event’s edit page reloading while a session or ticket type was open when a ticket update finished, which lost its unsaved changes.
 - Fixed the Sessions panel on an event revision letting sessions be added to the revision instead of the event.
@@ -64,6 +92,9 @@
 - Fixed changes to a purchased ticket’s custom fields not saving in the control panel, when the field has a condition about the ticket type in the event type’s Ticket Type Fields. Fields that a user can’t edit are now read-only.
 - Fixed custom fields in the Purchased Ticket Title Format always being blank.
 - Fixed purchased tickets not being found by their order’s new reference after it’s changed, and still being found by the old one.
+- Fixed tickets and purchased tickets not showing their event, session and ticket type in the control panel, or being found by them when searching, for event types that aren’t enabled for the primary site.
+- Fixed purchased ticket lists loading the order and customer separately for every ticket when showing names or emails.
+- Fixed purchased tickets running an extra query for every order when their title format uses `{order.reference}`.
 - Fixed the Restore tickets and Cancel tickets actions saying all of the selected purchased tickets were restored or cancelled when some weren’t.
 - Fixed the Purchased Tickets link in the order edit page’s warning opening an empty list when another source was last open on the Purchased Tickets index.
 - Fixed the ticket check-in page not being able to check tickets in when Craft’s `asyncCsrfInputs` setting is on.
@@ -72,13 +103,18 @@
 - Fixed ticket PDFs showing dates in the time zone of the control panel user whose request made them, rather than the system time zone.
 - Fixed ticket PDFs downloaded from a secondary site showing the primary site’s event, or no event name and the wrong session date for events that aren’t on the primary site.
 - Fixed ticket PDFs listing tickets out of order when an order’s tickets weren’t all created in the same second.
+- Fixed order emails not including the ticket PDF when the ticket had been permanently deleted.
 - Fixed calendar links on secondary sites returning the primary site’s events, or a 404 for events that aren’t live on the primary site. Links that are already in use keep working as they did, so calendars subscribed to a secondary site’s feed need to subscribe again.
 - Fixed ICS exports listing every stored value of fields such as map addresses, instead of the address.
 - Fixed an error, or text split into single letters, in ICS exports of a JSON field holding a single value.
 - Fixed the ICS entry for an event with both timed and all-day sessions leaving out the last day when it’s an all-day session.
+- Fixed calendar feeds running extra queries for every event.
 - Fixed the ICS guide’s calendar feed example escaping event names for HTML. If you use `craft.events.getIcsFeed()` in a template, add the `raw` filter.
 - Fixed tickets being called “Ticket” and their ID, or showing a blank price or description, when a session field’s handle matches a ticket property such as `type`.
 - Fixed tickets getting a new random SKU each time they’re saved when a session field has the handle `sku`.
+- Fixed dates in ticket titles, ticket SKUs and purchased ticket titles using the control panel user’s own time zone and date format, or US English on the command line, instead of the site’s. Some sessions could end up sharing a SKU.
+- Fixed tickets that already exist being left out of a new Craft Commerce store’s catalog pricing. If you’ve already added a store since creating tickets, run `php craft resave/events-tickets`, which also applies each event type’s current Ticket SKU Format to its existing tickets.
+- Fixed `resave/events-tickets` skipping tickets for event types that aren’t enabled for the primary site.
 - Fixed the control panel’s order editor and search using a ticket’s outdated title after its session or ticket type was changed on a secondary site, and for event types that aren’t enabled for the primary site. ([#182](https://github.com/verbb/events/issues/182))
 - Fixed events, sessions and ticket types staying on the primary site after it was turned off in their event type’s Site Settings. To clear any already there, run `php craft resave/events-events --site=<handle>` with the handle of a site that still has those events.
 - Fixed event type settings showing, and then saving, the wrong tax and shipping category when the event type had none or its category had been deleted.
@@ -87,6 +123,8 @@
 - Fixed the Ticket Title Format and Ticket SKU Format instructions giving a custom field example that doesn’t work. Use `{session.myCustomField}` or `{type.myCustomField}`.
 - Fixed the Ticket SKU Format setting suggesting a format that can’t be used.
 - Fixed a database error when saving an event type with a title or SKU format longer than 255 characters.
+- Fixed event types accepting two fields with the same handle in Session Fields or Ticket Type Fields, which made the fields overwrite each other’s values. Event types that already have a duplicate need it renamed before they can be saved again.
+- Fixed the event type settings not showing which tab has an error, when a field layout stops them from saving.
 - Fixed an error when saving an event type with every site turned off, and when applying project config for an event type whose only site had been deleted.
 - Fixed the Capacity and Remaining columns on the Events index leaving out disabled sessions when the Sessions column is shown, or when the event has unsaved session changes.
 - Fixed the Sessions and Ticket Types columns on the Events index being blank, or showing `[]`.
@@ -99,6 +137,7 @@
 - Fixed the `owner` and `primaryOwner` ticket type query params ignoring the event’s site, which could return another site’s content. Saving ticket types found with `owner` could also overwrite that content on the event’s site.
 - Fixed `craft.events.tickets()` and `craft.events.purchasedTickets()` failing or ignoring `event`, `session`, `type`, `ticket` and `ticketType` when they’re passed as a hash.
 - Fixed an error when using an event query after passing it to `hasEvent` on a session, ticket or ticket type query.
+- Fixed `hasEvent` on session and ticket type queries only finding results for the current site when the query is for another site.
 - Fixed an error when querying sessions or ticket types by `typeId`, including through MCP.
 - Fixed cached ticket lists that leave out events by ID not updating when new tickets are added.
 - Fixed event reference tags that use a slug, such as `{event:workshops/my-event:title}`, not being replaced.
@@ -106,6 +145,7 @@
 - Fixed an error when querying an Events field in GraphQL, if it has events of a type the schema doesn’t include.
 - Fixed GraphQL queries for events, sessions, ticket types, tickets and purchased tickets failing when Craft’s `gqlTypePrefix` config setting is used.
 - Fixed an error on Feed Me’s Feeds page and mapping screen when an event feed had no event type set.
+- Fixed new events imported with Feed Me ignoring their event type’s Default Status. To import events as enabled when Default Status is off, map the feed’s Enabled field.
 
 ## 3.5.0 - 2026-12-19
 

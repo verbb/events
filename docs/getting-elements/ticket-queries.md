@@ -225,6 +225,8 @@ Narrows the query results to tickets whose event matches an event query, or an a
 | an `EventQuery` object | whose event matches the query. |
 | an array of criteria | whose event matches the criteria. |
 
+Tickets take their title, event, session and ticket type from the current site. If you name another site in the criteria, such as `site: 'german'`, they come from that site instead. With several sites, each ticket uses the current site if its event matches there, or the first site where it does.
+
 ::: code
 ```twig Twig
 {# Fetch tickets for live conference events #}

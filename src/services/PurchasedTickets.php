@@ -4,6 +4,7 @@ namespace verbb\events\services;
 use verbb\events\elements\PurchasedTicket;
 use verbb\events\elements\Session;
 use verbb\events\events\PurchasedTicketEvent;
+use verbb\events\helpers\ParentElements;
 use verbb\events\helpers\TicketCapacity;
 use verbb\events\helpers\TicketLineItems;
 use verbb\events\Events;
@@ -211,13 +212,14 @@ class PurchasedTickets extends Component
     }
 
     /**
-     * Forgets memoised purchase counts. Events calls this whenever its elements are saved, deleted or restored, and
-     * before each queue job. Call it after changing purchased tickets directly in the database.
+     * Forgets memoised purchase counts and missing parents. Events calls this whenever its elements are saved, deleted or
+     * restored, and before each queue job. Call it after changing purchased tickets directly in the database.
      */
     public function clearCountCaches(): void
     {
         $this->_counts = [];
         TicketCapacity::clearCache();
+        ParentElements::clearMissing();
     }
 
     public function cancelPurchasedTicket(PurchasedTicket $purchasedTicket, ?string $reason = null): bool
@@ -240,17 +242,21 @@ class PurchasedTickets extends Component
 
         $saved = Craft::$app->getDb()->transaction(function() use ($purchasedTicket, $reason) {
             if ($row = $this->_lockPurchasedTicket($purchasedTicket)) {
-                if (!$purchasedTicket->getIsActive()) {
-                    return false;
-                }
-
                 // Check out a ticket that was checked in after it was loaded.
                 $purchasedTicket->checkedIn = (bool)$row['checkedIn'];
                 $purchasedTicket->checkedInDate = DateTimeHelper::toDateTime($row['checkedInDate']) ?: null;
+
+                if (!$purchasedTicket->getIsActive()) {
+                    return false;
+                }
             }
 
             if ($purchasedTicket->checkedIn) {
                 $this->checkOutPurchasedTicket($purchasedTicket);
+
+                // Saving the check-out may have read an older status, in a transaction that started before this one. Go back
+                // to the latest, so the cancellation is seen as a change.
+                $this->_lockPurchasedTicket($purchasedTicket);
             }
 
             $purchasedTicket->reservationStatus = PurchasedTicket::RESERVATION_STATUS_CANCELLED;
@@ -292,14 +298,18 @@ class PurchasedTickets extends Component
 
         $purchasedTicket = $event->purchasedTicket;
         $transaction = Craft::$app->getDb()->beginTransaction();
-        $previous = $purchasedTicket->getAttributes(['reservationStatus', 'cancelledAt', 'cancelledReason', 'cancelledById']);
+        $row = null;
 
         try {
             TicketCapacity::lockEvents([$purchasedTicket->eventId]);
-            $status = Craft::$app->getDb()->createCommand('SELECT [[reservationStatus]] FROM {{%events_purchased_tickets}} WHERE [[id]] = :id FOR UPDATE', [':id' => $purchasedTicket->id])->queryScalar();
+            $row = $this->_lockPurchasedTicket($purchasedTicket);
 
-            if ($status !== PurchasedTicket::RESERVATION_STATUS_CANCELLED || !TicketCapacity::canRestore($purchasedTicket, true)) {
+            if (!$row || $row['reservationStatus'] !== PurchasedTicket::RESERVATION_STATUS_CANCELLED || !TicketCapacity::canRestore($purchasedTicket, true)) {
                 $transaction->rollBack();
+
+                if ($row) {
+                    $purchasedTicket->resetReservation($row);
+                }
 
                 return false;
             }
@@ -311,7 +321,7 @@ class PurchasedTickets extends Component
 
             if (!Craft::$app->getElements()->saveElement($purchasedTicket, false)) {
                 $transaction->rollBack();
-                $purchasedTicket->setAttributes($previous, false);
+                $purchasedTicket->resetReservation($row);
 
                 return false;
             }
@@ -322,7 +332,9 @@ class PurchasedTickets extends Component
                 $transaction->rollBack();
             }
 
-            $purchasedTicket->setAttributes($previous, false);
+            if ($row) {
+                $purchasedTicket->resetReservation($row);
+            }
 
             throw $e;
         }
@@ -598,15 +610,6 @@ class PurchasedTickets extends Component
             return;
         }
 
-        $ticketLineItems = array_values(array_filter(
-            $order->getLineItems(),
-            fn(LineItem $lineItem) => TicketLineItems::getTicket($lineItem) !== null,
-        ));
-
-        if ($ticketLineItems === []) {
-            return;
-        }
-
         $reason = Craft::t('events', 'Order refunded.');
 
         // Once the order's payments have been refunded in full (in one refund or several), everything was returned,
@@ -615,6 +618,12 @@ class PurchasedTickets extends Component
         if ($order->getTotalPaid() <= 0) {
             $this->cancelForOrder($order, $reason);
 
+            return;
+        }
+
+        $ticketLineItems = TicketLineItems::getLineItems($order);
+
+        if ($ticketLineItems === []) {
             return;
         }
 
@@ -819,12 +828,17 @@ class PurchasedTickets extends Component
     }
 
     /**
-     * Sets a purchased ticket's check-in from its stored row, or clears it if there isn't one.
+     * Sets a purchased ticket's check-in from its stored row, or clears it if there isn't one. Its reservation goes back to
+     * the stored one too, so none of these values count as changes if it's saved again.
      */
     private function _setCheckIn(PurchasedTicket $purchasedTicket, ?array $row): void
     {
-        $purchasedTicket->checkedIn = (bool)($row['checkedIn'] ?? false);
-        $purchasedTicket->checkedInDate = DateTimeHelper::toDateTime($row['checkedInDate'] ?? null) ?: null;
+        if ($row) {
+            $purchasedTicket->resetReservation($row);
+        } else {
+            $purchasedTicket->checkedIn = false;
+            $purchasedTicket->checkedInDate = null;
+        }
     }
 
     private function _purchasedSeatsCountQuery(array $conditions): Query
@@ -916,8 +930,8 @@ class PurchasedTickets extends Component
 
     /**
      * Locks a purchased ticket until the current transaction ends, and updates the element with its stored reservation
-     * status and cancellation details. Saving the element writes all of them, so saving one that was loaded before a
-     * cancellation would otherwise undo it. Returns the stored row, or null if there isn't one.
+     * status and cancellation details, so callers act on the latest ones. Values that callers set afterwards are compared
+     * with this row when the element is saved. Returns the stored row, or null if there isn't one.
      */
     private function _lockPurchasedTicket(PurchasedTicket $purchasedTicket): ?array
     {
@@ -937,6 +951,7 @@ class PurchasedTickets extends Component
         $purchasedTicket->cancelledAt = DateTimeHelper::toDateTime($row['cancelledAt']) ?: null;
         $purchasedTicket->cancelledReason = $row['cancelledReason'];
         $purchasedTicket->cancelledById = $row['cancelledById'] !== null ? (int)$row['cancelledById'] : null;
+        $purchasedTicket->setStoredReservation($row);
 
         return $row;
     }

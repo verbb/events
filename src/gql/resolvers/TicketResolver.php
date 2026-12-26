@@ -44,9 +44,15 @@ class TicketResolver extends ElementResolver
 
         $eventTypeIds = array_values(Db::idsByUids('{{%events_event_types}}', $pairs['eventsEventTypes']));
 
-        $query->hasEvent(
-            GqlHelper::getEventVisibilityQuery($query->siteId)->typeId($eventTypeIds)
-        );
+        $eventQuery = GqlHelper::getEventVisibilityQuery($query->siteId)->typeId($eventTypeIds);
+
+        // The `site` argument only has sites the schema allows. Say so in the event query too, or a ticket's event could be
+        // loaded from the current site when the schema doesn't allow that one, and then be left out of the results.
+        if ($query->siteId !== null) {
+            $eventQuery->andWhere(['elements_sites.siteId' => array_map(static fn($site) => $site->id, GqlHelper::getAllowedSites())]);
+        }
+
+        $query->hasEvent($eventQuery);
 
         return $query;
     }

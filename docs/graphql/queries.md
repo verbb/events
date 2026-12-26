@@ -333,7 +333,7 @@ Returns the number of ticket types that match the arguments. It takes the same a
 
 Returns a list of tickets. A ticket is what a customer adds to the cart, combining one session with one ticket type, so use the ticket’s `id` as the purchasable ID when adding it to a Commerce cart.
 
-Along with Craft’s element query arguments, it accepts the following arguments. They match the [ticket query parameters](docs:getting-elements/ticket-queries).
+Along with Craft’s element query arguments, it accepts the following arguments. They match the [ticket query parameters](docs:getting-elements/ticket-queries). Pass `site` to get tickets with the titles, events, sessions and ticket types of another site.
 
 | Argument | Type | Description |
 | --- | --- | --- |

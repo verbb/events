@@ -5,6 +5,7 @@ use craft\elements\User;
 use craft\helpers\Db;
 use verbb\events\Events;
 use verbb\events\elements\Event;
+use verbb\events\elements\PurchasedTicket;
 use verbb\events\elements\Session;
 use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
@@ -110,6 +111,61 @@ try {
     $check($app->drafts->saveElementAsDraft($new, $admin->id, markAsSaved: false), 'An unpublished event draft can be saved.');
     $new = Event::find()->draftId($new->draftId)->siteId($siteId)->status(null)->one();
     $check(count($new->getTickets(true)) === 0 && !$new->getIsAvailable(), 'An unpublished event draft has no tickets.');
+
+    // Craft's Preview shows a draft in place of the live event, so anything that looks up the live event gets the draft.
+    $event = new Event(['typeId' => $type->id, 'siteId' => $siteId, 'title' => 'Preview tickets regression', 'postDate' => new DateTime('-1 day')]);
+    $save($event);
+    $save(new Session(['primaryOwner' => $event, 'owner' => $event, 'siteId' => $siteId, 'startDate' => new DateTime('+2 months'), 'endDate' => new DateTime('+2 months +2 hours')]));
+    $save(new TicketType(['primaryOwner' => $event, 'owner' => $event, 'siteId' => $siteId, 'title' => 'Standard', 'price' => 25]));
+    $event = Event::find()->id($event->id)->siteId($siteId)->status(null)->one();
+    $event->updateTickets();
+    $event = Event::find()->id($event->id)->siteId($siteId)->one();
+    $ticket = $event->getTickets()->first();
+    $purchased = new PurchasedTicket(['eventId' => $event->id, 'sessionId' => $ticket->sessionId, 'ticketTypeId' => $ticket->typeId, 'ticketId' => $ticket->id, 'checkedIn' => false]);
+    $save($purchased);
+    $previews = ['an unchanged event' => Event::find()->id($event->id)->siteId($siteId)->one()];
+
+    foreach (['a draft' => false, 'a provisional draft' => true] as $label => $provisional) {
+        $draft = $app->drafts->createDraft($event, $admin->id, null, null, ['title' => 'Preview tickets regression (edited)'], $provisional);
+        $previews[$label] = Event::find()->draftId($draft->draftId)->provisionalDrafts($provisional)->siteId($siteId)->status(null)->one();
+    }
+
+    foreach ($previews as $label => $preview) {
+        $app->elements->setPlaceholderElement($preview);
+
+        // A list that eager-loads tickets gets the same object as the page, so it mustn't empty the page's own list
+        foreach (['before', 'after'] as $order) {
+            $listed = Event::find()->id($event->id)->siteId($siteId)->with(['tickets'])->one();
+            $check($listed === $preview && $ids($listed->getTickets()) === [$ticket->id] && $listed->getTickets()->first()->getEvent() === $preview, "An eager-loaded list in a preview of $label has its tickets, $order the event’s own list: " . json_encode($ids($listed->getTickets())));
+            $check($ids($preview->getTickets()) === [$ticket->id], "The event’s own list in a preview of $label still has its tickets.");
+        }
+
+        $check(Event::find()->id($event->id)->siteId($siteId)->one() === $preview, "A preview of $label takes the live event’s place.");
+        $check($ids($preview->getTickets()) === [$ticket->id] && $prices($preview->getTickets()) === [25.0], "A preview of $label lists its tickets with their prices: " . json_encode([$ids($preview->getTickets()), $prices($preview->getTickets())]));
+        $queries = [
+            'its ID' => Ticket::find()->eventId($event->id),
+            'its ID, in any status' => Ticket::find()->eventId($event->id)->status(null),
+            '`hasEvent`' => Ticket::find()->hasEvent(['id' => $event->id]),
+            'the session' => Ticket::find()->sessionId($ticket->sessionId),
+        ];
+
+        foreach ($queries as $criteria => $query) {
+            $found = $query->siteId($siteId)->all();
+            $check(count($found) === 1 && $found[0]->title === $ticket->title && $found[0]->getStatus() === Ticket::STATUS_ENABLED && $found[0]->getEvent() === $preview, "A template that queries by $criteria in a preview of $label gets the ticket: " . json_encode(array_map(static fn(Ticket $item) => [$item->title, $item->getStatus()], $found)));
+        }
+
+        $check($ids($preview->getSessions()->first()->getTickets()) === [$ticket->id], "The sessions in a preview of $label list their tickets.");
+        $found = PurchasedTicket::find()->id($purchased->id)->status(null)->one();
+        $check($found->getEvent() === $preview && $found->title !== null, "A purchased ticket keeps its event in a preview of $label.");
+        $check($preview->getIsAvailable() === !$preview->getIsDraft(), "Tickets can’t be bought in a preview of $label if it’s a draft.");
+    }
+
+    // A revision's preview does the same. `event.getTickets()` lists none for a revision, as it isn't what's on sale.
+    $revision = Event::find()->revisionId(Event::find()->id($app->revisions->createRevision($event, $admin->id, 'Preview', force: true))->revisions()->siteId($siteId)->status(null)->one()->revisionId)->revisions()->siteId($siteId)->status(null)->one();
+    $app->elements->setPlaceholderElement($revision);
+    $found = Ticket::find()->eventId($event->id)->siteId($siteId)->all();
+    $check(count($found) === 1 && $found[0]->title === $ticket->title && $found[0]->getEvent() === $revision, 'A ticket queried in a preview of a revision keeps its name: ' . json_encode(array_column($found, 'title')));
+    $check(!$found[0]->getIsAvailable() && count($revision->getTickets()) === 0, 'Nothing can be bought in a preview of a revision.');
 
     echo "Passed $checks event draft ticket checks on PHP " . PHP_VERSION . ".\n";
 } finally {

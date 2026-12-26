@@ -351,8 +351,8 @@ class EventType extends Model implements FieldLayoutProviderInterface
         $rules[] = [['handle'], HandleValidator::class, 'reservedWords' => ['id', 'dateCreated', 'dateUpdated', 'uid', 'title']];
 
         $rules[] = ['fieldLayout', 'validateFieldLayout'];
-        $rules[] = ['sessionFieldLayoutId', 'validateSessionFieldLayout'];
-        $rules[] = ['ticketTypeFieldLayoutId', 'validateTicketFieldLayout'];
+        $rules[] = ['sessionFieldLayout', 'validateSessionFieldLayout'];
+        $rules[] = ['ticketTypeFieldLayout', 'validateTicketFieldLayout'];
 
         return $rules;
     }

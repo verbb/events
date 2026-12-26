@@ -37,9 +37,11 @@ use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
 use craft\helpers\Html;
 use craft\helpers\Json;
+use craft\helpers\Queue;
 use craft\helpers\UrlHelper;
 use craft\i18n\Locale;
 use craft\models\FieldLayout;
+use craft\queue\jobs\UpdateSearchIndex;
 use craft\validators\DateCompareValidator;
 use craft\validators\DateTimeValidator;
 
@@ -52,6 +54,8 @@ use DateTime;
 use Illuminate\Support\Collection;
 
 use Jsvrcek\ICS\Model\CalendarEvent;
+
+use Throwable;
 
 class Event extends Element
 {
@@ -448,6 +452,7 @@ class Event extends Element
     private ?array $_ticketTypeRemainingSeats = null;
     private ?NestedElementManager $_ticketManager = null;
     private bool $_titleChanged = false;
+    private array $_sessionCacheTags = [];
 
 
     // Public Methods
@@ -1062,7 +1067,11 @@ class Event extends Element
     public function setEagerLoadedElements(string $handle, array $elements, EagerLoadPlan $plan): void
     {
         if ($handle == 'tickets') {
-            $this->setTickets($elements);
+            // Tickets belong to the live event, so a draft never has any to eager-load. In a preview it's the same object as
+            // the page's event, so leave `getTickets()` to load the ones it shares.
+            if (!$this->getIsDraft()) {
+                $this->setTickets($elements);
+            }
         } elseif ($handle == 'ticketTypes') {
             $this->setTicketTypes($this->_setAsOwner($elements));
         } elseif ($handle == 'sessions') {
@@ -1078,7 +1087,12 @@ class Event extends Element
 
         // Earlier releases stored the key with its IDs in the event's own order. Keep accepting that key, or every event
         // would report pending ticket updates after updating the plugin.
-        return !in_array($this->ticketsCache, [$this->_createTicketCacheKey($ids), $this->_createTicketCacheKey($ids, false)], true);
+        if (!in_array($this->ticketsCache, [$this->_createTicketCacheKey($ids), $this->_createTicketCacheKey($ids, false)], true)) {
+            return true;
+        }
+
+        // The IDs only cover one site, and a session or ticket type can be enabled or disabled on another
+        return (bool)$this->_getTicketStatusChanges();
     }
 
     public function getTicketCacheKey(): string
@@ -1137,6 +1151,18 @@ class Event extends Element
 
     public function updateTickets(?callable $onProgress = null): void
     {
+        try {
+            $this->_syncTickets($onProgress);
+        } finally {
+            // Saving a ticket clears cached ticket queries for its event. Cached event lists that eager-load tickets are
+            // only tagged with the tickets they already have, so they'd miss the new ones. An update that fails partway
+            // can have added some too.
+            Craft::$app->getElements()->invalidateCachesForElement($this);
+        }
+    }
+
+    private function _syncTickets(?callable $onProgress): void
+    {
         // Read these before the sessions and ticket types, so anything that changes from here on is still reported as
         // pending once this update finishes. Larger events can take a while, and can be edited in the meantime.
         $parentIds = $this->_getTicketParentIds();
@@ -1162,6 +1188,7 @@ class Event extends Element
         $createdTicketIds = [];
         $totalCombinations = max(1, $sessions->count() * $ticketTypes->count());
         $processedCombinations = 0;
+        $newTickets = [];
 
         if ($onProgress) {
             $onProgress(0.1, Craft::t('events', 'Syncing tickets…'));
@@ -1173,14 +1200,6 @@ class Event extends Element
                 $ticket = $ticketsByPair["$session->id:$ticketType->id"] ?? null;
 
                 if ($ticket) {
-                    // Sync all tickets with their related session/ticket types disabled state. Both have to be enabled for a ticket to be enabled
-                    $newStatus = $session->enabled && $ticketType->enabled;
-
-                    if ($ticket->enabled !== $newStatus) {
-                        Db::update('{{%elements}}', ['enabled' => $newStatus], ['id' => $ticket->id]);
-                        $elementsService->invalidateCachesForElement($ticket);
-                    }
-
                     $validTicketIds[] = $ticket->id;
                 } else {
                     $ticket = Ticket::find()
@@ -1192,14 +1211,6 @@ class Event extends Element
                         ->one();
 
                     if ($ticket) {
-                        // Sync all tickets with their related session/ticket types disabled state. Both have to be enabled for a ticket to be enabled
-                        $newStatus = $session->enabled && $ticketType->enabled;
-
-                        if ($ticket->enabled !== $newStatus) {
-                            Db::update('{{%elements}}', ['enabled' => $newStatus], ['id' => $ticket->id]);
-                            $elementsService->invalidateCachesForElement($ticket);
-                        }
-
                         $currentTickets->push($ticket);
                         $validTicketIds[] = $ticket->id;
                     } else {
@@ -1211,6 +1222,7 @@ class Event extends Element
                             'type' => $ticketType,
                             'enabled' => $session->enabled && $ticketType->enabled,
                         ]);
+                        $newTickets[] = $ticket;
 
                         if ($elementsService->saveElement($ticket)) {
                             $currentTickets->push($ticket);
@@ -1249,6 +1261,30 @@ class Event extends Element
 
         foreach ($invalidTickets as $ticket) {
             $elementsService->deleteElement($ticket);
+        }
+
+        // Sync all tickets with their related session/ticket types disabled state. Both have to be enabled for a ticket to be enabled
+        $currentTickets = $currentTickets->keyBy('id');
+
+        foreach ($this->_getTicketStatusChanges() as $ticketId => $enabled) {
+            Db::update(Table::ELEMENTS, ['enabled' => $enabled], ['id' => $ticketId]);
+
+            if ($ticket = $currentTickets->get($ticketId)) {
+                $elementsService->invalidateCachesForElement($ticket);
+            }
+        }
+
+        // Fail the update when a ticket couldn't be created, so the event still has pending ticket updates and says why
+        if ($invalidNewTickets = array_filter($newTickets, fn(Ticket $ticket) => !$ticket->id && $ticket->hasErrors())) {
+            $firstTicket = reset($invalidNewTickets);
+            $errors = array_merge(...array_map(fn(Ticket $ticket) => array_values($ticket->getFirstErrors()), array_values($invalidNewTickets)));
+
+            throw new Exception(Craft::t('events', '{count, plural, =1{1 ticket couldn’t be created, for “{type}” in “{session}”} other{# tickets couldn’t be created, starting with “{type}” in “{session}”}}. {errors}', [
+                'count' => count($invalidNewTickets),
+                'type' => mb_strimwidth((string)$firstTicket->getType()?->title, 0, 50, '…'),
+                'session' => mb_strimwidth((string)$firstTicket->getSession()?->title, 0, 50, '…'),
+                'errors' => implode(' ', array_unique($errors)),
+            ]));
         }
 
         $this->ticketsCache = $this->_createTicketCacheKey($this->_getTicketCacheIds($parentIds));
@@ -1370,7 +1406,10 @@ class Event extends Element
             $this->setDirtyAttributes(['sessions', 'allSessions']);
         }
 
-        $this->getSessionManager()->maintainNestedElements($this, $isNew);
+        // Every session can be saved here, so check their tickets once, unless all of the event's tickets are checked below.
+        // Propagating to another site has no transaction, so a failure before then would leave the sessions saved.
+        $checksAllTickets = !$isNew && !$this->getIsDraft() && !$this->getIsRevision() && Craft::$app->getDb()->getTransaction();
+        TicketDescriptions::syncTogether(fn() => $this->getSessionManager()->maintainNestedElements($this, $isNew), $checksAllTickets ? $this->id : null);
         $this->_sessionsMarkedDirty = false;
 
         $this->getTicketTypeManager()->maintainNestedElements($this, $isNew);
@@ -1386,6 +1425,11 @@ class Event extends Element
         // Queue ticket updates based on the sessions and ticket types for this event
         if ($this->_shouldQueueTicketUpdates()) {
             Events::$plugin->getEventTicketUpdates()->queueUpdate($this);
+        }
+
+        // A Session Title Format can include event content too, and ticket titles include the session's title
+        if (!$isNew && !$this->getIsDraft() && !$this->getIsRevision()) {
+            $this->_updateSessionTitles();
         }
 
         // A Ticket Title Format can include event content, and Commerce stores ticket titles as their descriptions.
@@ -1722,6 +1766,7 @@ class Event extends Element
     {
         return [
             "eventType:$this->typeId",
+            ...$this->_sessionCacheTags,
         ];
     }
 
@@ -1747,6 +1792,78 @@ class Event extends Element
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Session titles are stored when a session is saved, so render those that include something from the event again. Only
+     * the ones that change are written, and each site's titles use the event as it is on that site.
+     */
+    private function _updateSessionTitles(): void
+    {
+        if (!str_contains($this->getType()->sessionTitleFormat, 'event')) {
+            return;
+        }
+
+        $updatedIds = [];
+        $error = null;
+
+        // Craft keeps the first formatter it creates, so set its definition again to get one for each site's language
+        $formatter = Craft::$app->getComponents()['formatter'];
+
+        try {
+            // One site at a time, to limit how many sessions are loaded at once
+            foreach (Craft::$app->getSites()->getAllSiteIds(true) as $siteId) {
+                $event = self::find()->id($this->id)->siteId($siteId)->status(null)->one();
+
+                if (!$event) {
+                    continue;
+                }
+
+                Craft::$app->set('formatter', $formatter);
+
+                foreach (Session::find()->eventId($this->id)->siteId($siteId)->status(null)->all() as $session) {
+                    $session->setPrimaryOwner($event);
+                    $session->setOwner($event);
+
+                    try {
+                        if ($session->replaceTitle($session->renderTitle($event))) {
+                            $updatedIds[$session->id] = $session->id;
+                        }
+                    } catch (Throwable $e) {
+                        // The title format can fail for a session, which shouldn't stop the event from being saved. Many
+                        // sessions can fail the same way, so only log the first.
+                        $error ??= "session $session->id on site $siteId: " . $e->getMessage();
+                    }
+                }
+            }
+        } finally {
+            Craft::$app->set('formatter', $formatter);
+        }
+
+        if ($error !== null) {
+            Events::error("Unable to update some session titles of event $this->id, starting with $error");
+        }
+
+        if (!$updatedIds) {
+            return;
+        }
+
+        // Craft clears a session's caches when it's saved, but these aren't. Clear them once for all of the sessions, after the
+        // transaction, as other visitors would only cache the old titles again before then.
+        Craft::$app->getDb()->onAfterTransaction(function() use ($updatedIds) {
+            $this->_sessionCacheTags = ['element::' . Session::class . '::*', ...array_map(fn(int $id) => "element::$id", array_values($updatedIds))];
+            Craft::$app->getElements()->invalidateCachesForElement($this);
+            $this->_sessionCacheTags = [];
+        });
+
+        // Update their search indexes as well. The job loads all of its sessions at once, so give it a limited number of them.
+        foreach (array_chunk($updatedIds, 500) as $ids) {
+            Queue::push(new UpdateSearchIndex([
+                'elementType' => Session::class,
+                'elementId' => $ids,
+                'fieldHandles' => [],
+            ]));
+        }
+    }
 
     /**
      * Returns the seats each ticket has left of its ticket type's capacity, or `null` when that's unlimited, by session.
@@ -1914,8 +2031,9 @@ class Event extends Element
      */
     private function _syncNewTickets(array $createdTicketIds): void
     {
-        // Every ticket's price, as this is quick and a wrong one would otherwise stay wrong
+        // Every ticket's price and whether it's promotable, as this is quick and a wrong one would otherwise stay wrong
         TicketPurchasableStoreSync::syncEventTicketPrices($this->id);
+        TicketPurchasableStoreSync::syncEventTicketPromotable($this->id);
 
         // Names take longer, so only check the tickets this update created, and any created since the last one that finished,
         // which are from one that stopped partway. Calling this directly doesn't record an update, so there's nothing to go
@@ -1974,6 +2092,54 @@ class Event extends Element
         $ticketIds = Ticket::find()->eventId($this->id)->ids();
 
         return [...($parentIds ?? $this->_getTicketParentIds()), $ticketIds];
+    }
+
+    /**
+     * Returns the new status of each ticket whose stored one is out of date, by ticket ID.
+     *
+     * Tickets aren't localized, so they have a single status. A ticket is enabled when its session and ticket type are
+     * both enabled on at least one of the event's sites, and `Ticket::getStatus()` then checks the site it's viewed on. The stored statuses
+     * are compared, as a ticket that's loaded on a site its event isn't on is always disabled.
+     */
+    private function _getTicketStatusChanges(): array
+    {
+        $enabledIds = (new Query())
+            ->select(['tickets.id'])
+            ->distinct()
+            ->from(['tickets' => '{{%events_tickets}}'])
+            ->innerJoin(['sessions' => Table::ELEMENTS], '[[sessions.id]] = [[tickets.sessionId]]')
+            ->innerJoin(['types' => Table::ELEMENTS], '[[types.id]] = [[tickets.typeId]]')
+            ->innerJoin(['sessions_sites' => Table::ELEMENTS_SITES], '[[sessions_sites.elementId]] = [[sessions.id]]')
+            ->innerJoin(['types_sites' => Table::ELEMENTS_SITES], '[[types_sites.elementId]] = [[types.id]] AND [[types_sites.siteId]] = [[sessions_sites.siteId]]')
+            ->where([
+                'tickets.eventId' => $this->id,
+                'sessions.enabled' => true,
+                'types.enabled' => true,
+                'sessions_sites.enabled' => true,
+                'types_sites.enabled' => true,
+                'sessions_sites.siteId' => array_column($this->getSupportedSites(), 'siteId'),
+            ])
+            ->column();
+
+        $statuses = (new Query())
+            ->select(['tickets.id', 'elements.enabled'])
+            ->from(['tickets' => '{{%events_tickets}}'])
+            ->innerJoin(['elements' => Table::ELEMENTS], '[[elements.id]] = [[tickets.id]]')
+            ->where(['tickets.eventId' => $this->id, 'elements.dateDeleted' => null])
+            ->pairs();
+
+        $enabledIds = array_flip($enabledIds);
+        $changes = [];
+
+        foreach ($statuses as $ticketId => $status) {
+            $enabled = isset($enabledIds[$ticketId]);
+
+            if ((bool)$status !== $enabled) {
+                $changes[$ticketId] = $enabled;
+            }
+        }
+
+        return $changes;
     }
 
     private function _createTicketCacheKey(array $ids, bool $ignoreOrder = true): string

@@ -250,6 +250,7 @@ class m240921_000000_events3 extends Migration
         $reflectionClass = new ReflectionClass($contentRefactorMigration);
         $updateElements = $reflectionClass->getMethod('updateElements');
         $updateElements->setAccessible(true);
+        $preserveOldData = $reflectionClass->getProperty('preserveOldData');
 
         $eventTypes = (new Query())
             ->from('{{%events_event_types}}')
@@ -258,14 +259,20 @@ class m240921_000000_events3 extends Migration
         foreach ($eventTypes as $eventType) {
             $query = (new Query())->from('{{%events_events}}')->where(['typeId' => $eventType['id']]);
 
-            if ($eventType['fieldLayoutId']) {
-                $layout = Craft::$app->getFields()->getLayoutById($eventType['fieldLayoutId']);
+            $layout = $eventType['fieldLayoutId'] ? Craft::$app->getFields()->getLayoutById($eventType['fieldLayoutId']) : null;
 
-                if ($layout) {
-                    $updateElements->invoke($contentRefactorMigration, $query, $layout);
-                }
+            // This moves event titles as well as their field values, so it's needed without a field layout too. Early Events 2
+            // releases didn't give an event type one until it had a field. Craft deletes the old rows once they've moved, so
+            // keep them if there's no layout, as any field values in them have nowhere to go.
+            $preserveOldData->setValue($contentRefactorMigration, !$layout);
+            $updateElements->invoke($contentRefactorMigration, $query, $layout);
+
+            if ($eventType['fieldLayoutId'] && !$layout) {
+                Craft::warning("The field layout of the “{$eventType['name']}” event type couldn’t be found, so any custom field values its events had weren’t moved. They’re still in the `content` table.", __METHOD__);
             }
         }
+
+        $preserveOldData->setValue($contentRefactorMigration, false);
 
         $ticketTypes = (new Query())
             ->from('{{%events_legacy_ticket_types}}')
@@ -459,24 +466,12 @@ class m240921_000000_events3 extends Migration
             $updateFieldLayout = function($element) use ($ticketType, &$updatedFieldLayouts) {
                 if ($element && ($legacyFieldLayout = $element->getFieldLayout())) {
                     $fieldLayout = $ticketType->getFieldLayout();
+                    $mergedFieldLayouts = $updatedFieldLayouts[$fieldLayout->id] ?? [];
 
-                    if (!in_array($fieldLayout->id, $updatedFieldLayouts)) {
-                        $firstTab = $fieldLayout->getTabs()[0] ?? null;
-
-                        if ($firstTab) {
-                            $newElements = $legacyFieldLayout->getCustomFieldElements();
-
-                            // Prevent duplicate fields from ticket and ticket type
-                            foreach ($newElements as $newElementKey => $newElement) {
-                                if ($fieldLayout->getFieldByHandle($newElement->field->handle)) {
-                                    unset($newElements[$newElementKey]);
-                                }
-                            }
-
-                            $firstTab->setElements(array_merge($firstTab->getElements(), $newElements));
-
-                            Craft::$app->getFields()->saveLayout($fieldLayout);
-                        }
+                    // An event type's tickets can have had a different field layout each, so add the fields of every one
+                    if (!in_array($legacyFieldLayout->id, $mergedFieldLayouts)) {
+                        $this->_mergeCustomFields($fieldLayout, $legacyFieldLayout, !$mergedFieldLayouts);
+                        $updatedFieldLayouts[$fieldLayout->id][] = $legacyFieldLayout->id;
                     }
                 }
             };
@@ -490,8 +485,6 @@ class m240921_000000_events3 extends Migration
                 $updateFieldLayout($legacyTicketTypeElement);
                 $customFieldContent[] = $legacyTicketTypeElement->getFieldValues();
             }
-
-            $updatedFieldLayouts[] = $ticketType->getFieldLayout()->id;
 
             // Field content is combined from legacy ticket and ticket type. This handles duplicates as well.
             $customFieldContent = array_reduce($customFieldContent, function($carry, $item) {
@@ -780,6 +773,40 @@ class m240921_000000_events3 extends Migration
         $fieldLayout->setTabs([$tab1]);
 
         return $fieldLayout;
+    }
+
+    private function _mergeCustomFields(FieldLayout $fieldLayout, FieldLayout $legacyFieldLayout, bool $isFirst): void
+    {
+        $firstTab = $fieldLayout->getTabs()[0] ?? null;
+
+        if (!$firstTab) {
+            return;
+        }
+
+        $legacyElements = [];
+        $newElements = [];
+
+        foreach ($legacyFieldLayout->getCustomFieldElements() as $legacyElement) {
+            $legacyElements[$legacyElement->getField()->handle] = $legacyElement;
+        }
+
+        // Only keep a field required if it was for every ticket type, or the ones that never had it couldn't be saved
+        foreach ($fieldLayout->getCustomFieldElements() as $element) {
+            $handle = $element->getField()->handle;
+            $element->required = $element->required && ($legacyElements[$handle]->required ?? false);
+            unset($legacyElements[$handle]);
+        }
+
+        // Clone the ones that aren't there yet, as other event types can use the same legacy field layout
+        foreach ($legacyElements as $legacyElement) {
+            $element = clone $legacyElement;
+            $element->required = $element->required && $isFirst;
+            $newElements[] = $element;
+        }
+
+        $firstTab->setElements(array_merge($firstTab->getElements(), $newElements));
+
+        Craft::$app->getFields()->saveLayout($fieldLayout);
     }
 
     private function _dropAllForeignKeysOnTable(string $tableName): void

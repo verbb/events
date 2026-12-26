@@ -7,6 +7,7 @@ use verbb\events\elements\traits\EventElementTrait;
 use verbb\events\elements\traits\IntegerInputTrait;
 use verbb\events\elements\traits\PurchasedTicketTrait;
 use verbb\events\helpers\NestedElementPermissions;
+use verbb\events\helpers\OwnerEvents;
 use verbb\events\helpers\TicketDescriptions;
 use verbb\events\helpers\TicketHelper;
 use verbb\events\helpers\TicketPurchasableStoreSync;
@@ -564,9 +565,7 @@ class TicketType extends Element implements NestedElementInterface
                 return null;
             }
 
-            $this->_primaryOwner = Craft::$app->getElements()->getElementById($primaryOwnerId, Event::class, $this->siteId, [
-                'trashed' => null,
-            ]) ?? false;
+            $this->_primaryOwner = OwnerEvents::get($this, $primaryOwnerId) ?? false;
 
             if (!$this->_primaryOwner) {
                 throw new InvalidConfigException("Invalid owner ID: $primaryOwnerId");
@@ -592,9 +591,7 @@ class TicketType extends Element implements NestedElementInterface
                 return $this->getPrimaryOwner();
             }
 
-            $this->_owner = Craft::$app->getElements()->getElementById($ownerId, Event::class, $this->siteId, [
-                'trashed' => null,
-            ]) ?? false;
+            $this->_owner = OwnerEvents::get($this, $ownerId) ?? false;
 
             if (!$this->_owner) {
                 throw new InvalidConfigException("Invalid owner ID: $ownerId");
@@ -769,6 +766,7 @@ class TicketType extends Element implements NestedElementInterface
 
             if (!$this->getIsDraft() && !$this->getIsRevision()) {
                 TicketPurchasableStoreSync::syncTicketTypePrice($this);
+                TicketPurchasableStoreSync::syncTicketTypePromotable($this);
             }
 
             if ($ownerId && $this->saveOwnership) {

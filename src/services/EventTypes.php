@@ -10,7 +10,7 @@ use verbb\events\fieldlayoutelements\TicketsField;
 use verbb\events\errors\EventTypeNotFoundException;
 use verbb\events\events\EventTypeEvent;
 use verbb\events\helpers\EventTypeCategories;
-use verbb\events\helpers\TicketDescriptions;
+use verbb\events\jobs\UpdateTicketDescriptions;
 use verbb\events\models\EventType;
 use verbb\events\models\EventTypeSite;
 use verbb\events\records\EventType as EventTypeRecord;
@@ -28,6 +28,7 @@ use craft\helpers\App;
 use craft\helpers\ArrayHelper;
 use craft\helpers\Db;
 use craft\helpers\ProjectConfig as ProjectConfigHelper;
+use craft\helpers\Queue;
 use craft\helpers\StringHelper;
 use craft\models\FieldLayout;
 
@@ -481,11 +482,12 @@ class EventTypes extends Component
         // Clear caches
         $this->_eventTypes = null;
 
-        // Commerce stores ticket titles as their descriptions, so bring them in line with the new Ticket Title Format.
-        // This needs the cleared cache, so tickets render with the new format. Look for events on every site, as the event
-        // type might not be enabled for the current one.
-        if ($shouldUpdateTicketDescriptions && ($eventIds = Event::find()->typeId($eventTypeRecord->id)->siteId('*')->unique()->status(null)->ids())) {
-            TicketDescriptions::sync(['eventId' => $eventIds]);
+        // Commerce stores ticket titles as their descriptions, so bring them in line with the new Ticket Title Format. Each
+        // ticket is its own update, and the event type can have thousands of them, so this happens in the queue.
+        if ($shouldUpdateTicketDescriptions) {
+            Queue::push(new UpdateTicketDescriptions([
+                'eventTypeId' => $eventTypeRecord->id,
+            ]));
         }
 
         // Fire an 'afterSaveEventType' event

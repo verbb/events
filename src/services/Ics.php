@@ -11,6 +11,7 @@ use craft\db\Table;
 use craft\elements\Address;
 use craft\elements\db\ElementQueryInterface;
 use craft\fields\data\JsonData;
+use craft\helpers\ArrayHelper;
 
 use yii\base\Component;
 use yii\base\Model;
@@ -38,6 +39,13 @@ class Ics extends Component
     private const TEXT_ESCAPES = ['\\' => '\\\\', ';' => '\;', ',' => '\,', "\r\n" => '\n', "\r" => '\n', "\n" => '\n'];
 
 
+    // Properties
+    // =========================================================================
+
+    // What `_getSessionDays()` returns for the events in the calendar being built
+    private array $_sessionDays = [];
+
+
     // Public Methods
     // =========================================================================
 
@@ -50,12 +58,20 @@ class Ics extends Component
         $calendar->setProdId('-//Verbb//Events//EN')
             ->setTimezone($timezone);
 
-        foreach ($events as $event) {
-            $icsEvent = $event->getIcsEvent();
+        // Look up which events are all-day together, as a feed can have thousands of them
+        $feedEvents = array_filter($events, fn($event) => $event instanceof Event);
+        $this->_sessionDays = $feedEvents ? $this->_getSessionDays($feedEvents) : [];
 
-            if ($icsEvent) {
-                $calendar->addEvent($icsEvent);
+        try {
+            foreach ($events as $event) {
+                $icsEvent = $event->getIcsEvent();
+
+                if ($icsEvent) {
+                    $calendar->addEvent($icsEvent);
+                }
             }
+        } finally {
+            $this->_sessionDays = [];
         }
 
         $calendarExport = new CalendarExport(new CalendarStream(), new Formatter());
@@ -124,9 +140,10 @@ class Ics extends Component
         $systemTimeZone = new DateTimeZone(TimeZones::system());
 
         if ($element instanceof Event) {
-            $sessions = $this->_getEventSessions($element);
-            $allDayEnd = (clone $sessions)->andWhere(['sessions.allDay' => true])->max('[[sessions.endDate]]');
-            $allDay = $allDayEnd && !$sessions->andWhere(['or', ['sessions.allDay' => false], ['sessions.allDay' => null]])->exists();
+            $key = "$element->siteId:$element->id";
+            $sessionDays = $this->_sessionDays[$key] ?? $this->_getSessionDays([$element])[$key] ?? [];
+            $allDayEnd = $sessionDays['allDayEnd'] ?? null;
+            $allDay = $allDayEnd && !(int)$sessionDays['timed'];
         }
 
         if ($allDay) {
@@ -180,20 +197,35 @@ class Ics extends Component
     // Private Methods
     // =========================================================================
 
-    private function _getEventSessions(Event $event): Query
+    /**
+     * Returns the number of timed sessions and the end of the last all-day one for each event, by site and event ID. Events
+     * without sessions are left out.
+     */
+    private function _getSessionDays(array $events): array
     {
-        // The sessions `EventQuery` takes the event's dates from: enabled, not trashed and not a session's own draft
-        $sessions = (new Query())
+        // The sessions `EventQuery` takes the event's dates from: enabled for its site, not trashed and not a session's own draft
+        $rows = (new Query())
+            ->select([
+                'eventId' => 'sessions.primaryOwnerId',
+                'siteId' => 'elements_sites.siteId',
+                'timed' => 'SUM(CASE WHEN [[sessions.allDay]] THEN 0 ELSE 1 END)',
+                'allDayEnd' => 'MAX(CASE WHEN [[sessions.allDay]] THEN [[sessions.endDate]] END)',
+            ])
             ->from(['sessions' => '{{%events_sessions}}'])
             ->innerJoin(['elements' => Table::ELEMENTS], '[[elements.id]] = [[sessions.id]]')
+            ->innerJoin(['elements_sites' => Table::ELEMENTS_SITES], '[[elements_sites.elementId]] = [[sessions.id]]')
             ->where([
-                'sessions.primaryOwnerId' => $event->id,
+                'sessions.primaryOwnerId' => array_values(array_unique(array_map(fn(Event $event) => $event->id, $events))),
+                'elements_sites.siteId' => array_values(array_unique(array_map(fn(Event $event) => $event->siteId, $events))),
+                'elements_sites.enabled' => true,
                 'elements.enabled' => true,
                 'elements.dateDeleted' => null,
                 'elements.draftId' => null,
-            ]);
+            ])
+            ->groupBy(['sessions.primaryOwnerId', 'elements_sites.siteId'])
+            ->all();
 
-        return $sessions;
+        return ArrayHelper::index($rows, fn(array $row) => "{$row['siteId']}:{$row['eventId']}");
     }
 
     private function _getFieldText(mixed $value): string

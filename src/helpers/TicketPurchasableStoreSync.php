@@ -8,6 +8,7 @@ use craft\commerce\Plugin as Commerce;
 use craft\commerce\records\PurchasableStore as PurchasableStoreRecord;
 use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
+use verbb\events\jobs\QueueTicketCatalogPricing;
 
 use yii\db\Expression;
 
@@ -78,6 +79,64 @@ final class TicketPurchasableStoreSync
         }
     }
 
+    /**
+     * Gives existing tickets their rows in a store that was just added, and queues their catalog pricing there. Without
+     * one, Commerce skips a ticket when it works out catalog prices. Rows are copied from each ticket's first store in
+     * bulk, as saving every ticket would take too long.
+     */
+    public static function syncAllTicketsToNewStore(int $storeId): void
+    {
+        $table = PurchasableStoreRecord::tableName();
+
+        // Tickets in the trash are included, as restoring one doesn't add its rows
+        $missing = (new Query())
+            ->select(['tickets.id'])
+            ->from(['tickets' => '{{%events_tickets}}'])
+            ->where(['not', ['exists', (new Query())
+                ->from(['stores' => $table])
+                ->where('[[stores.purchasableId]] = [[tickets.id]]')
+                ->andWhere(['stores.storeId' => $storeId]),
+            ]])
+            ->orderBy(['tickets.id' => SORT_ASC])
+            ->limit(self::CHUNK_SIZE);
+
+        $lastId = 0;
+
+        // Look again for each chunk, as a ticket that's saved in the meantime gets its own row
+        while ($ticketIds = (clone $missing)->andWhere(['>', 'tickets.id', $lastId])->column()) {
+            $lastId = (int)end($ticketIds);
+
+            // Indexed by ticket, so the first store's row is kept
+            $rows = (new Query())
+                ->from($table)
+                ->where(['purchasableId' => $ticketIds])
+                ->orderBy(['storeId' => SORT_DESC])
+                ->indexBy('purchasableId')
+                ->all();
+
+            if (!$rows) {
+                continue;
+            }
+
+            // Shipping categories belong to a store, so a new one can't have the event type's
+            $values = [
+                'storeId' => $storeId,
+                'shippingCategoryId' => self::shippingCategoryIdForStoreId(null, $storeId),
+            ];
+
+            foreach ($rows as $ticketId => $row) {
+                $rows[$ticketId] = array_merge(array_diff_key($row, array_flip(['id', 'dateCreated', 'dateUpdated', 'uid'])), $values);
+            }
+
+            // Together, so tickets never have rows without their catalog pricing being queued
+            Craft::$app->getDb()->transaction(static function() use ($table, $rows, $storeId): void {
+                Db::batchInsert($table, array_keys(reset($rows)), array_map('array_values', $rows));
+
+                Craft::$app->getQueue()->push(new QueueTicketCatalogPricing(['ticketIdsByStore' => [$storeId => array_keys($rows)]]));
+            });
+        }
+    }
+
     public static function syncTicketIdToAllStores(int $ticketId): void
     {
         if (!$ticketId) {
@@ -136,6 +195,38 @@ final class TicketPurchasableStoreSync
                 );
             }
         }
+    }
+
+    /**
+     * Commerce also keeps its own copy of whether each ticket is promotable, which promotional catalog pricing rules
+     * read. Bring it in line when a ticket type changes, and regenerate the tickets' catalog prices.
+     */
+    public static function syncTicketTypePromotable(TicketType $ticketType): void
+    {
+        if (!$ticketType->id || !Commerce::getInstance()) {
+            return;
+        }
+
+        self::_syncStalePromotable(['tickets.typeId' => $ticketType->id], true);
+    }
+
+    /**
+     * Does the same for an event's tickets, for those created while the setting was changing.
+     */
+    public static function syncEventTicketPromotable(int $eventId): void
+    {
+        if (Commerce::getInstance()) {
+            self::_syncStalePromotable(['tickets.eventId' => $eventId], true);
+        }
+    }
+
+    /**
+     * Does the same for every ticket, for sites whose rows went stale before ticket type saves kept them in step. Returns
+     * the corrected ticket IDs by store ID, and leaves queueing their catalog pricing to the caller.
+     */
+    public static function syncAllTicketTypePromotable(): array
+    {
+        return Commerce::getInstance() ? self::_syncStalePromotable([], false) : [];
     }
 
     /**
@@ -202,6 +293,51 @@ final class TicketPurchasableStoreSync
                 'storeId' => $storeId,
             ]);
         }
+    }
+
+    private static function _syncStalePromotable(array $condition, bool $queueCatalogPricing): array
+    {
+        // The Events 2 upgrade saves ticket types before a later migration adds this column
+        if (!Craft::$app->getDb()->columnExists('{{%events_ticket_types}}', 'promotable')) {
+            return [];
+        }
+
+        // Only the stale rows
+        $rows = (new Query())
+            ->select(['stores.purchasableId', 'stores.storeId', 'ticketTypes.promotable'])
+            ->from(['stores' => PurchasableStoreRecord::tableName()])
+            ->innerJoin(['tickets' => '{{%events_tickets}}'], '[[tickets.id]] = [[stores.purchasableId]]')
+            ->innerJoin(['ticketTypes' => '{{%events_ticket_types}}'], '[[ticketTypes.id]] = [[tickets.typeId]]')
+            ->where(['not', ['stores.promotable' => new Expression('[[ticketTypes.promotable]]')]])
+            ->andWhere($condition)
+            ->all();
+
+        $staleIds = [];
+
+        foreach ($rows as $row) {
+            $staleIds[(int)$row['storeId']][(int)$row['promotable']][] = (int)$row['purchasableId'];
+        }
+
+        $ticketIdsByStore = [];
+
+        foreach ($staleIds as $storeId => $idsByPromotable) {
+            foreach ($idsByPromotable as $promotable => $ticketIds) {
+                foreach (array_chunk($ticketIds, self::CHUNK_SIZE) as $chunk) {
+                    Db::update(PurchasableStoreRecord::tableName(), ['promotable' => (bool)$promotable], [
+                        'purchasableId' => $chunk,
+                        'storeId' => $storeId,
+                    ]);
+                }
+            }
+
+            $ticketIdsByStore[$storeId] = array_merge(...$idsByPromotable);
+
+            if ($queueCatalogPricing) {
+                self::queueCatalogPricing($ticketIdsByStore[$storeId], $storeId);
+            }
+        }
+
+        return $ticketIdsByStore;
     }
 
     private static function populateRecordFromTicket(PurchasableStoreRecord $record, Ticket $ticket, int $storeId): void

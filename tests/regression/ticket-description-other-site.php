@@ -8,6 +8,7 @@ use verbb\events\elements\Event;
 use verbb\events\elements\Session;
 use verbb\events\elements\Ticket;
 use verbb\events\elements\TicketType;
+use verbb\events\jobs\UpdateTicketDescriptions;
 use verbb\events\models\EventType;
 use verbb\events\models\EventTypeSite;
 
@@ -98,7 +99,7 @@ $transaction = $app->db->beginTransaction();
 try {
     [$typeId, $eventId, $sessionId, $ticketTypeId, $ticketId] = $create('descriptionsOtherSite', [$otherSiteId]);
     $check($stored($ticketId) === 'Workshop: Adult - 2031-01-10', 'A new ticket stores its name: ' . $stored($ticketId));
-    $check(Ticket::find()->id($ticketId)->status(null)->one()->getEvent() === null, 'The ticket can’t load its event on the primary site.');
+    $check(Ticket::find()->id($ticketId)->status(null)->one()->getEvent()?->siteId === $otherSiteId, 'The ticket loads its event from its own site.');
 
     // Each change is made on the event's own site while the primary site is current, as in the control panel
     $event = Event::find()->id($eventId)->siteId($otherSiteId)->status(null)->one();
@@ -112,7 +113,7 @@ try {
     $session->endDate = new DateTime('2031-02-20 12:00');
     $save($session);
     $check($stored($ticketId) === 'Pottery: Adult - 2031-02-20', 'Moving the session updates the stored description: ' . $stored($ticketId));
-    $check(!in_array($ticketId, $indexedSince($jobs), true), 'Moving the session doesn’t queue a search update that can’t load the ticket’s event.');
+    $check(in_array($ticketId, $indexedSince($jobs), true), 'Moving the session queues a search update for the ticket.');
 
     $ticketType = TicketType::find()->id($ticketTypeId)->siteId($otherSiteId)->status(null)->one();
     $ticketType->title = 'Child';
@@ -122,8 +123,9 @@ try {
     $type = Events::$plugin->getEventTypes()->getEventTypeById($typeId);
     $type->ticketTitleFormat = '{type.title} at {event.title}';
     $check(Events::$plugin->getEventTypes()->saveEventType($type), 'The event type can be saved.');
+    (new UpdateTicketDescriptions(['eventTypeId' => $type->id]))->execute($app->queue);
     $check($stored($ticketId) === 'Child at Pottery', 'Changing the Ticket Title Format updates the stored description: ' . $stored($ticketId));
-    $check(Ticket::find()->id($ticketId)->status(null)->one()->getEvent() === null, 'The ticket still can’t load its event on the primary site.');
+    $check(Ticket::find()->id($ticketId)->status(null)->one()->getEvent()?->siteId === $otherSiteId, 'The ticket still loads its event from its own site.');
 
     // A ticket whose session is in the trash keeps its last description
     $app->elements->deleteElement(Session::find()->id($sessionId)->siteId($otherSiteId)->status(null)->one());
@@ -141,6 +143,7 @@ try {
     $type = Events::$plugin->getEventTypes()->getEventTypeById($typeId);
     $type->ticketTitleFormat = '{type.title} at {event.title}';
     $check(Events::$plugin->getEventTypes()->saveEventType($type), 'The event type for both sites can be saved.');
+    (new UpdateTicketDescriptions(['eventTypeId' => $type->id]))->execute($app->queue);
     $check($stored($ticketId) === 'Adult at Workshop', 'Changing the Ticket Title Format uses the primary site’s names: ' . $stored($ticketId));
 
     // Enabling an event type for the primary site doesn't copy its events there until they're next saved. A new format saved
@@ -153,6 +156,7 @@ try {
     ]);
     $type->ticketTitleFormat = '{type.title} at {event.title}';
     $check(Events::$plugin->getEventTypes()->saveEventType($type), 'The event type can be enabled for the primary site.');
+    (new UpdateTicketDescriptions(['eventTypeId' => $type->id]))->execute($app->queue);
     $check(Event::find()->id($eventId)->siteId($primarySiteId)->status(null)->one() === null, 'The event isn’t on the primary site yet.');
     $check($stored($ticketId) === 'Adult at Workshop', 'A new format saved with the primary site updates the stored description: ' . $stored($ticketId));
 } finally {

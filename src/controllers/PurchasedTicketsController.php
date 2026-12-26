@@ -9,6 +9,8 @@ use Craft;
 use craft\web\Controller;
 
 use craft\commerce\Plugin as Commerce;
+use craft\commerce\elements\Order;
+use craft\commerce\models\LineItem;
 
 use yii\web\BadRequestHttpException;
 use yii\web\ForbiddenHttpException;
@@ -117,25 +119,15 @@ class PurchasedTicketsController extends Controller
                 throw new BadRequestHttpException('Invalid order ID.');
             }
 
-            // A ticket moved to another order leaves the old order's line item, which would otherwise keep it in that
-            // order's refunds and downloads. Use the new order's line item for the same ticket, if it has one.
-            if ($orderId !== $purchasedTicket->orderId) {
-                $lineItem = null;
-
-                foreach ($order->getLineItems() as $orderLineItem) {
-                    if ($purchasedTicket->ticketId && $orderLineItem->purchasableId === $purchasedTicket->ticketId) {
-                        $lineItem = $orderLineItem;
-
-                        break;
-                    }
-                }
-
-                $purchasedTicket->lineItemId = $lineItem?->id;
-                $purchasedTicket->setLineItem($lineItem);
-            }
-
             $purchasedTicket->orderId = $orderId;
             $purchasedTicket->setOrder($order);
+        }
+
+        // Refunds and downloads go by the line item, so keep it right for the ticket and order
+        if ($order = $purchasedTicket->getOrder()) {
+            $lineItem = $this->_lineItem($purchasedTicket, $order);
+            $purchasedTicket->lineItemId = $lineItem?->id;
+            $purchasedTicket->setLineItem($lineItem);
         }
 
         // Update the relations, just in case
@@ -386,6 +378,45 @@ class PurchasedTicketsController extends Controller
         if (!Craft::$app->getElements()->canSave($purchasedTicket)) {
             throw new ForbiddenHttpException('User not authorized to edit this purchased ticket.');
         }
+    }
+
+    /**
+     * Returns the line item a purchased ticket belongs to on its order. That's one for its ticket, if the order has one with
+     * fewer purchased tickets than its quantity. Otherwise the order wasn't edited to match, so the ticket stays on the
+     * line item it was bought with. A ticket whose line item isn't on the order uses the first one for its ticket.
+     */
+    private function _lineItem(PurchasedTicket $purchasedTicket, Order $order): ?LineItem
+    {
+        $current = null;
+        $matching = [];
+
+        foreach ($order->getLineItems() as $lineItem) {
+            if ($lineItem->id === $purchasedTicket->lineItemId) {
+                $current = $lineItem;
+            }
+
+            if ($purchasedTicket->ticketId && $lineItem->purchasableId === $purchasedTicket->ticketId) {
+                $matching[] = $lineItem;
+            }
+        }
+
+        if ($current && in_array($current, $matching, true)) {
+            return $current;
+        }
+
+        foreach ($matching as $lineItem) {
+            $count = PurchasedTicket::find()
+                ->orderId($order->id)
+                ->lineItemId($lineItem->id)
+                ->status(null)
+                ->count();
+
+            if ($count < $lineItem->qty) {
+                return $lineItem;
+            }
+        }
+
+        return $current ?? $matching[0] ?? null;
     }
 
     private function _requireCanDelete(PurchasedTicket $purchasedTicket): void
