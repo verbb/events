@@ -14,6 +14,12 @@ Follow [Craft’s GraphQL setup](https://craftcms.com/docs/5.x/development/graph
 
 The examples on this page use an event type with the handle `conference`. Fields on the returned elements are described in [Interfaces & Types](docs:graphql/interfaces-types).
 
+## Date Arguments
+
+The `startDate` and `endDate` arguments for events and sessions, and the `checkedInDate` argument for purchased tickets, only match an exact date and time. They don’t accept the operators or ranges that the Twig query parameters do, so a value such as `">= 2026-11-13"` returns an error.
+
+Include the time and the time zone, as in `"2026-12-04T09:00:00+10:00"`. Without a time zone, the time is read as UTC. If you pass the date as a variable, declare it as `DateTime`.
+
 ## Event Queries
 
 ### The `eventsEvents` Query
@@ -24,21 +30,21 @@ Along with [Craft’s element query arguments](https://craftcms.com/docs/5.x/dev
 
 | Argument | Type | Description |
 | --- | --- | --- |
-| `endDate` | `DateTime` | Narrows the results by the event’s end date, which is the end date of its last session. |
-| `startDate` | `DateTime` | Narrows the results by the event’s start date, which is the start date of its first session. |
+| `endDate` | `DateTime` | Narrows the results to events that end at this exact date and time, which is when their last session ends. See [Date Arguments](#date-arguments). |
+| `startDate` | `DateTime` | Narrows the results to events that start at this exact date and time, which is when their first session starts. See [Date Arguments](#date-arguments). |
 | `type` | `[String]` | Narrows the results to event types with these handles. |
 | `typeId` | `[QueryArgument]` | Narrows the results to event types with these IDs. |
 
-Unlike `craft.events.events()` in Twig, GraphQL doesn’t hide past events by default. Pass an `endDate` to only fetch current and upcoming events.
+Unlike `craft.events.events()` in Twig, GraphQL doesn’t hide past events by default, and the `endDate` argument can’t filter them out. To list only current and upcoming events, fetch each event’s `endDate` and leave out the past ones in your front end. Leave out `limit` too, or past events can take up the results. Alternatively, give each event an **Expiry Date** in the control panel, as expired events aren’t returned by default.
 
 ```graphql
 {
-  eventsEvents(type: "conference", endDate: ">= 2026-11-13", orderBy: "startDate asc", limit: 10) {
+  eventsEvents(type: "conference", orderBy: "startDate asc") {
     id
     title
     url
-    startDate @formatDateTime(format: "j M Y")
-    endDate @formatDateTime(format: "j M Y")
+    startDate
+    endDate
     eventTypeHandle
   }
 }
@@ -52,8 +58,8 @@ Unlike `craft.events.events()` in Twig, GraphQL doesn’t hide past events by de
         "id": "1024",
         "title": "Craft Summit 2026",
         "url": "https://example.com/events/craft-summit-2026",
-        "startDate": "4 Dec 2026",
-        "endDate": "5 Dec 2026",
+        "startDate": "2026-12-04T09:00:00+10:00",
+        "endDate": "2026-12-05T17:00:00+10:00",
         "eventTypeHandle": "conference"
       }
     ]
@@ -144,7 +150,7 @@ Returns the number of Event elements that match the arguments. It takes the same
 
 ### The `eventsSessions` Query
 
-Returns a list of sessions. Use it to build a timetable across events, such as every session this month.
+Returns a list of sessions. Use it to build a timetable for one or more events.
 
 Along with Craft’s element query arguments and an argument for each custom field in your sessions’ field layouts, it accepts the following arguments. They match the [session query parameters](docs:getting-elements/session-queries).
 
@@ -152,13 +158,13 @@ Along with Craft’s element query arguments and an argument for each custom fie
 | --- | --- | --- |
 | `allDay` | `Boolean` | Narrows the results to all-day sessions, or with `false`, to sessions with a start and end time. |
 | `capacity` | `[QueryArgument]` | Narrows the results by the session’s shared capacity. |
-| `endDate` | `DateTime` | Narrows the results by the session’s end date. |
+| `endDate` | `DateTime` | Narrows the results to sessions that end at this exact date and time. See [Date Arguments](#date-arguments). |
 | `eventId` | `[QueryArgument]` | Narrows the results to sessions of the events with these IDs. |
-| `startDate` | `DateTime` | Narrows the results by the session’s start date. |
+| `startDate` | `DateTime` | Narrows the results to sessions that start at this exact date and time. See [Date Arguments](#date-arguments). |
 
 ```graphql
 {
-  eventsSessions(startDate: [">= 2026-12-01", "< 2027-01-01"], orderBy: "startDate asc") {
+  eventsSessions(eventId: 1024, orderBy: "startDate asc") {
     title
     startDate
     endDate
@@ -178,6 +184,15 @@ Along with Craft’s element query arguments and an argument for each custom fie
         "title": "Day One",
         "startDate": "2026-12-04T09:00:00+10:00",
         "endDate": "2026-12-04T17:00:00+10:00",
+        "event": {
+          "title": "Craft Summit 2026",
+          "url": "https://example.com/events/craft-summit-2026"
+        }
+      },
+      {
+        "title": "Day Two",
+        "startDate": "2026-12-05T09:00:00+10:00",
+        "endDate": "2026-12-05T17:00:00+10:00",
         "event": {
           "title": "Craft Summit 2026",
           "url": "https://example.com/events/craft-summit-2026"
@@ -438,7 +453,7 @@ Along with Craft’s element query arguments, it accepts the following arguments
 | Argument | Type | Description |
 | --- | --- | --- |
 | `checkedIn` | `Boolean` | Narrows the results by whether the ticket holder has checked in. |
-| `checkedInDate` | `DateTime` | Narrows the results by when the ticket holder checked in. |
+| `checkedInDate` | `DateTime` | Narrows the results to ticket holders who checked in at this exact date and time. See [Date Arguments](#date-arguments). |
 | `eventId` | `[QueryArgument]` | Narrows the results to purchased tickets for the events with these IDs. |
 | `reservationStatus` | `[QueryArgument]` | Narrows the results to `active` or `cancelled` reservations. |
 | `sessionId` | `[QueryArgument]` | Narrows the results to purchased tickets for the sessions with these IDs. |
