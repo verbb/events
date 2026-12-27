@@ -21,6 +21,7 @@
 - Improved the performance of tickets and purchased tickets when their event, session or ticket type has been deleted.
 - Improved the performance of deleting and restoring events with a lot of sessions, and of deleting all occurrences of a recurring session.
 - Updated Plugin Kit to 2.6.2 and the frontend build toolchain to Vite 8.4.6.
+- Updated the required version of `verbb/base` to 3.2.1.
 - Existing sessions and ticket types opened from a draft of a published event now say that saving them changes the live event straight away.
 
 ### Fixed
@@ -59,6 +60,8 @@
 - Fixed the Events 2 upgrade replacing translated ticket fields and ticket type titles with the primary site’s. Translated Matrix fields still get the primary site’s entries, so check those after upgrading.
 - Fixed an event’s `startDate` and `endDate` being empty or incomplete on drafts, revisions and previews.
 - Fixed previews of edited events not listing the event’s tickets.
+- Fixed session titles using the date format and month names of another site, or of the user who saved the session, instead of their own site’s. Titles that already have the wrong format update when sessions are re-saved, for example with `php craft resave/events-sessions --site='*' --update-search-index`.
+- Fixed dates in downloaded ticket PDFs sometimes using another language’s format instead of their site’s.
 - Fixed session titles, and the ticket names that include them, keeping an event’s old title or other details when the Session Title Format uses them and the event was changed.
 - Fixed an event’s URL and Generated Fields changing to today’s date when applying a draft or reverting to a revision, if they use the event’s `startDate` or `endDate`. To correct any that are already wrong, run `php craft resave/events-events`.
 - Fixed a refused save of an event’s changes still saving its live sessions, which could give them the event’s unpublished title when the Session Title Format uses it.
