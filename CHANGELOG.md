@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.6.0 - 2026-12-28
 
 > {warning} If your site upgraded from Events 2 with Events 3.4.0 or earlier, then updated to 3.5.0, events that weren’t live at that upgrade, had tickets sold in Events 2 and have more than one session may have too many seats on sale. This release fixes that for sites updating from 3.4.0 or earlier, but doesn’t change capacities that 3.5.0 has already raised, as some may have been corrected by hand. Check them, and check the capacity before adding a session to one of these events, as described in [Upgrading from v2](https://verbb.io/craft-plugins/events/docs/v3/get-started/upgrading-from-v2).
 
