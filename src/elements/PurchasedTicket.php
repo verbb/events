@@ -327,6 +327,7 @@ class PurchasedTicket extends Element
     public ?string $cancelledReason = null;
     public ?int $cancelledById = null;
     public ?int $eventId = null;
+    public ?int $eventTypeId = null;
     public ?int $sessionId = null;
     public ?int $ticketId = null;
     public ?int $ticketTypeId = null;
@@ -402,8 +403,8 @@ class PurchasedTicket extends Element
     public function getFieldLayout(): ?FieldLayout
     {
         // Fall back to a ticket type that's in the trash or only on another site, then to the event type, which has the
-        // field layout for all of its ticket types. A permanently deleted ticket type leaves no ID behind. Craft saves an
-        // element's content from its field layout, so without one a resave would wipe the values captured at checkout.
+        // field layout for all of its ticket types. A permanently deleted ticket type or event leaves no ID behind. Craft
+        // saves an element's content from its field layout, so without one a resave would wipe the values captured at checkout.
         $ticketType = $this->getTicketType() ?? $this->_getFieldLayoutTicketType();
         $ticketTypeFieldLayout = $ticketType ? $ticketType->getFieldLayout() : $this->_findEventType()?->getTicketTypeFieldLayout();
 
@@ -814,6 +815,10 @@ class PurchasedTicket extends Element
             }
         }
 
+        // Keep this for when the event is permanently deleted. The database clears `eventId` then, without saving the
+        // purchased ticket. An old event was unloaded above, so this is the event type of the one being saved.
+        $purchasedTicketRecord->eventTypeId = $this->eventTypeId = $this->_findEventType()?->id;
+
         // Check-ins and other edits don't change how many seats are left, and there can be a lot of them on the day.
         $seatColumns = ['eventId', 'sessionId', 'ticketId', 'seats', 'reservationStatus'];
 
@@ -1113,8 +1118,8 @@ class PurchasedTicket extends Element
     }
 
     /**
-     * Returns the event type, even when the event doesn't load because it's in the trash. Its purchased tickets still use the
-     * event type's GraphQL type and field layout.
+     * Returns the event type, even when the event doesn't load because it's in the trash or has been permanently deleted. Its
+     * purchased tickets still use the event type's GraphQL type and field layout.
      */
     private function _findEventType(): ?EventType
     {
@@ -1126,21 +1131,20 @@ class PurchasedTicket extends Element
             } catch (Exception) {
             }
 
-            if (!$this->eventId) {
-                return null;
+            if ($this->eventId) {
+                // A list loads these together
+                $event = ParentElements::getUnavailable(Event::class, $this->eventId);
+
+                $this->_eventTypeIds[$this->eventId] = (int)($event !== false ? $event?->typeId : (new Query())
+                    ->select(['typeId'])
+                    ->from('{{%events_events}}')
+                    ->where(['id' => $this->eventId])
+                    ->scalar());
             }
-
-            // A list loads these together
-            $event = ParentElements::getUnavailable(Event::class, $this->eventId);
-
-            $this->_eventTypeIds[$this->eventId] = (int)($event !== false ? $event?->typeId : (new Query())
-                ->select(['typeId'])
-                ->from('{{%events_events}}')
-                ->where(['id' => $this->eventId])
-                ->scalar());
         }
 
-        $typeId = $this->_eventTypeIds[$this->eventId];
+        // Only a permanently deleted event has to go by the stored one
+        $typeId = ($this->eventId ? $this->_eventTypeIds[$this->eventId] : null) ?: $this->eventTypeId;
 
         return $typeId ? Events::$plugin->getEventTypes()->getEventTypeById($typeId) : null;
     }

@@ -24,3 +24,8 @@ Ticket generation in this plugin is a dynamic process. Whenever you add or remov
 Click **Apply ticket updates** to queue a sync. The panel then shows live progress while Craft generates or removes the corresponding [Tickets](docs:feature-tour/tickets). Making changes like pricing, capacity or start/end dates **does not** require you to apply ticket updates, as that's all dynamic. Enabling a session or ticket type that was disabled when ticket updates were last applied does, as its tickets stay off sale until ticket updates are applied again. See [Tickets](docs:feature-tour/tickets#ticket-generation) for an example.
 
 You can optionally enable **Apply Pending Ticket Updates** in Settings → Events → Tickets to queue updates automatically when saving an event with pending changes.
+
+## Deleting Events
+Deleting an event also deletes its sessions and ticket types, but not its purchased tickets. While the event is in the trash, you can restore it.
+
+Craft permanently deletes the event after 30 days by default, as set by [softDeleteDuration](https://craftcms.com/docs/5.x/reference/config/general.html#softdeleteduration). Its purchased tickets then no longer show which event, session or ticket type they were for, and they lose their title. They keep their order, and the details captured in the ticket type’s custom fields, such as an attendee’s name.

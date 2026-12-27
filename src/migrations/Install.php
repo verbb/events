@@ -83,6 +83,7 @@ class Install extends Migration
         $this->createTable('{{%events_purchased_tickets}}', [
             'id' => $this->primaryKey(),
             'eventId' => $this->integer(),
+            'eventTypeId' => $this->integer(),
             'sessionId' => $this->integer(),
             'ticketId' => $this->integer(),
             'ticketTypeId' => $this->integer(),
@@ -176,6 +177,7 @@ class Install extends Migration
         $this->createIndex(null, '{{%events_events}}', 'typeId', false);
 
         $this->createIndex(null, '{{%events_purchased_tickets}}', 'eventId', false);
+        $this->createIndex(null, '{{%events_purchased_tickets}}', 'eventTypeId', false);
         $this->createIndex(null, '{{%events_purchased_tickets}}', 'sessionId', false);
         $this->createIndex(null, '{{%events_purchased_tickets}}', 'ticketId', false);
         $this->createIndex(null, '{{%events_purchased_tickets}}', 'ticketTypeId', false);

@@ -501,15 +501,17 @@ class EventTypes extends Component
 
     /**
      * Returns whether any of an event type's events have purchased tickets, including disabled and cancelled ones and
-     * those for events in the trash. Purchased tickets that are in the trash themselves don't count.
+     * those for events that are in the trash or permanently deleted, which still use the event type's fields. Purchased
+     * tickets that are in the trash themselves don't count.
      */
     public function hasPurchasedTickets(int $eventTypeId): bool
     {
         return (new Query())
             ->from(['pt' => '{{%events_purchased_tickets}}'])
             ->innerJoin(['el' => Table::ELEMENTS], '[[el.id]] = [[pt.id]]')
-            ->innerJoin(['e' => '{{%events_events}}'], '[[e.id]] = [[pt.eventId]]')
-            ->where(['e.typeId' => $eventTypeId, 'el.dateDeleted' => null])
+            ->leftJoin(['e' => '{{%events_events}}'], '[[e.id]] = [[pt.eventId]]')
+            ->where(['el.dateDeleted' => null])
+            ->andWhere(['or', ['e.typeId' => $eventTypeId], ['pt.eventId' => null, 'pt.eventTypeId' => $eventTypeId]])
             ->exists();
     }
 
@@ -557,6 +559,11 @@ class EventTypes extends Component
             }
 
             $eventTypeRecord->delete();
+
+            // This isn't a foreign key, and has to come after the delete. Otherwise PostgreSQL updates a purchased ticket once for its
+            // event type and again for its event, when its session is gone but still set, and refuses to delete the event type.
+            Db::update('{{%events_purchased_tickets}}', ['eventTypeId' => null], ['eventTypeId' => $eventTypeRecord->id], updateTimestamp: false);
+
             $transaction->commit();
         } catch (Throwable $e) {
             $transaction->rollBack();

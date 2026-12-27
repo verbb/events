@@ -32,6 +32,6 @@ Mandatory fields are:
 ## Deleting an Event Type
 Deleting an event type also deletes all of its events, and neither can be restored.
 
-An event type with purchased tickets can’t be deleted from **Events → Event Types**, because its purchased tickets would lose their event, session and ticket details. This includes cancelled purchased tickets.
+An event type with purchased tickets can’t be deleted from **Events → Event Types**, because its purchased tickets would lose their event, session and ticket details. This includes cancelled purchased tickets, and purchased tickets for events that have been [permanently deleted](docs:feature-tour/events#deleting-events). Those are listed under **All purchased tickets** without an event. Ones whose event was permanently deleted before Events kept track of this might not be counted.
 
 Removing an event type from project config isn’t checked in the same way. If you deploy event types with project config, make sure the event type has no purchased tickets on the site you’re deploying to before you remove it.

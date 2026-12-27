@@ -30,6 +30,14 @@ The ID of the event the purchased ticket is generated for.
 :::
 
 ::: reference
+### `eventTypeId`
+
+**Type:** `int|null`
+
+The ID of the event type of the event the purchased ticket is generated for. It’s kept after the event is permanently deleted, but `event` and `eventType` are then `null`, and the [`eventTypeId`](docs:getting-elements/purchased-ticket-queries#eventtypeid) query param no longer finds the purchased ticket.
+:::
+
+::: reference
 ### `session`
 
 **Type:** `verbb\events\elements\Session|null`

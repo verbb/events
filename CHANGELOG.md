@@ -13,6 +13,7 @@
 - Ticket types deleted while editing a live event are now deleted when the event is saved, rather than straight away.
 - On Craft 5.12.8 and later, creating, editing, duplicating, restoring and deleting the sessions and ticket types of existing events now needs the “Edit events” permission. Craft already refuses to save them without it, but the control panel still offered to. Give “Edit events” to users who only manage sessions or ticket types.
 - Ticket queries with the `hasEvent` param now take each ticket’s title, event, session and ticket type from the site named in the event criteria, instead of the current site. This includes GraphQL ticket queries with a `site` argument.
+- Event types can no longer be deleted in the control panel while they have purchased tickets for events that have been permanently deleted, as deleting the event type would remove the fields for their attendee details.
 - `verbb\events\elements\Event::updateTickets()` now throws an exception when a ticket can’t be created.
 - Improved the performance of ticket listings when a catalog pricing rule changes the regular price.
 - Improved the performance of ticket queries with the `hasEvent` param.
@@ -25,7 +26,7 @@
 - Fixed a high-severity SQL injection vulnerability affecting sites with Craft’s MCP server enabled.
 - Fixed the Events 2 upgrade only keeping one ticket type’s custom fields for each event type, which hid attendee details on purchased tickets. Updating restores details for fields that are still in the event type’s field layout. Any it can’t restore are listed in Craft’s logs, so check those before resaving or editing purchased tickets, as that removes the details for good.
 - Fixed attendee details missing from purchased tickets upgraded from Events 2 with Events 3.0.20 or earlier.
-- Fixed purchased tickets losing their attendee details once Craft permanently deletes a deleted ticket type, which is after 30 days by default. The details no longer showed, and resaving the purchased ticket removed them for good. Any that were removed can’t be restored.
+- Fixed purchased tickets losing their attendee details once Craft permanently deletes a deleted event or ticket type, which is after 30 days by default. The details no longer showed, and resaving the purchased ticket removed them for good. Any that were removed can’t be restored. For events that are already permanently deleted, updating shows the details again if it can tell which event type they were for, which it usually can’t for purchased tickets from Events 2. If it can’t, the purchased tickets are listed in Craft’s logs, so check those before resaving or editing them.
 - Fixed ticket queries with the `hasEvent` param, and GraphQL ticket queries, returning nothing on secondary sites.
 - Fixed deleting a session or ticket type from an event draft also deleting it from the live event. It’s now deleted from the live event when the draft is applied.
 - Fixed applying an event draft, or saving unsaved edits, putting back an older Capacity, Post Date or Expiry Date when they’d since been changed on the live event. Check these fields before applying drafts that were open during the update.
