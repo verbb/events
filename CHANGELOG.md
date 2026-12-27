@@ -19,6 +19,7 @@
 - Improved the performance of GraphQL queries for sessions and ticket types, and for tickets that include their session.
 - Improved the performance of tickets and purchased tickets when their event, session or ticket type has been deleted.
 - Improved the performance of deleting and restoring events with a lot of sessions, and of deleting all occurrences of a recurring session.
+- Updated Plugin Kit to 2.6.1 and the frontend build toolchain to Vite 8.3.8.
 
 ### Fixed
 - Fixed a high-severity SQL injection vulnerability affecting sites with Craft’s MCP server enabled.
