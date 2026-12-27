@@ -643,6 +643,11 @@ class TicketType extends Element implements NestedElementInterface
         return $this->_eventTypeHandle;
     }
 
+    public function getSidebarHtml(bool $static): string
+    {
+        return ($static ? '' : OwnerEvents::getLiveNoticeHtml($this)) . parent::getSidebarHtml($static);
+    }
+
     public function getTickets(): TicketCollection
     {
         if ($this->_tickets) {
@@ -652,6 +657,7 @@ class TicketType extends Element implements NestedElementInterface
         return $this->_tickets = Ticket::find()
             ->eventId($this->primaryOwnerId)
             ->typeId($this->id)
+            ->eventSiteId($this->siteId)
             ->collect();
     }
 

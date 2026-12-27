@@ -201,6 +201,8 @@ class Event extends Element
                 'map' => $map,
                 'criteria' => [
                     'status' => null,
+                    // Craft eager-loads each site's events separately
+                    'eventSiteId' => reset($sourceElements)->siteId,
                 ],
             ];
         }
@@ -2320,7 +2322,8 @@ class Event extends Element
     {
         return Ticket::find()
             ->eventId($event->id)
-            ->siteId($event->siteId);
+            ->siteId($event->siteId)
+            ->eventSiteId($event->siteId);
     }
 
     private static function createTicketTypeQuery(Event $event): TicketTypeQuery

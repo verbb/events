@@ -74,6 +74,7 @@ use craft\web\twig\variables\CraftVariable;
 use craft\commerce\controllers\OrdersController;
 use craft\commerce\elements\Order;
 use craft\commerce\events\ModifyPurchasablesTableQueryEvent;
+use craft\commerce\events\PurchasableAvailableEvent;
 use craft\commerce\events\OrderStatusEvent;
 use craft\commerce\events\ProcessPaymentEvent;
 use craft\commerce\events\StoreEvent;
@@ -431,13 +432,33 @@ class Events extends Plugin
 
         // Exclude legacy ticket elements from the order editor purchasable picker, and tickets whose
         // event/session/type is missing, trashed, disabled, or not enabled for the order site.
-        Event::on(OrdersController::class, OrdersController::EVENT_MODIFY_PURCHASABLES_TABLE_QUERY, static function(ModifyPurchasablesTableQueryEvent $event): void {
+        $pickerSiteId = null;
+
+        Event::on(OrdersController::class, OrdersController::EVENT_MODIFY_PURCHASABLES_TABLE_QUERY, static function(ModifyPurchasablesTableQueryEvent $event) use (&$pickerSiteId): void {
             $event->query->andWhere(['not', ['elements.type' => LegacyTicket::class]]);
 
             $siteId = Craft::$app->getRequest()->getQueryParam('siteId');
 
             if (!$siteId) {
                 return;
+            }
+
+            $pickerSiteId = (int)$siteId;
+
+            // Commerce only lists purchasables that are on the order's site. Tickets aren't localized, so they're only ever on
+            // the primary one, and the check below is what decides which sites they're sold on.
+            foreach ($event->query->join ?? [] as $i => $join) {
+                if (is_array($join[1]) && isset($join[1]['es'])) {
+                    $event->query->join[$i][2] = [
+                        'or',
+                        ['and', ['not', ['elements.type' => Ticket::class]], $join[2] ?? []],
+                        [
+                            'and',
+                            '[[es.elementId]] = [[purchasables.id]]',
+                            ['elements.type' => Ticket::class, 'es.siteId' => Craft::$app->getSites()->getPrimarySite()->id],
+                        ],
+                    ];
+                }
             }
 
             $eventsTickets = '{{%events_tickets}}';
@@ -487,6 +508,21 @@ class Events extends Plugin
                 ['exists', $validParentsQuery],
             ]);
         });
+
+        // Tickets are sold on the current site, which is the primary one in the control panel. An order can be for another site
+        // that the event is on, so go by that one. Commerce doesn't give the picker's order, and its Add button skips tickets
+        // that aren't available. This goes first, so that another plugin's handler can still make a ticket unavailable.
+        Event::on(Purchasables::class, Purchasables::EVENT_PURCHASABLE_AVAILABLE, static function(PurchasableAvailableEvent $event) use (&$pickerSiteId): void {
+            if (!Craft::$app->getRequest()->getIsCpRequest()) {
+                return;
+            }
+
+            $siteId = $event->order ? $event->order->orderSiteId : $pickerSiteId;
+
+            if (!$event->isAvailable && $siteId && $event->purchasable instanceof Ticket && $siteId !== Craft::$app->getSites()->getCurrentSite()->id) {
+                $event->isAvailable = $event->purchasable->getIsAvailableForSite($siteId);
+            }
+        }, null, false);
 
         // Tickets are given a row for each store when they're saved, so add them for a new store.
         Event::on(Stores::class, Stores::EVENT_AFTER_SAVE_STORE, static function(StoreEvent $event): void {

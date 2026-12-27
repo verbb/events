@@ -63,7 +63,7 @@ The Monthly option is perfect for events that repeat on a monthly basis. You can
 - **End after a certain number of occurrences**: Define how many total occurrences you want.
 
 ## Managing Recurring Sessions
-When managing a recurring session, you may need to make changes that affect one or more occurrences. In a draft of a published event, or while the event has unsaved changes, its existing sessions can only be edited one at a time.
+When managing a recurring session, you may need to make changes that affect one or more occurrences. In a draft of a published event, or while the event has unsaved changes, its existing sessions can only be edited one at a time. Saving one changes the live event straight away, as saving an existing ticket type does. Sessions and ticket types you add or delete wait for the draft.
 
 The plugin allows you to control which instances are updated or deleted when you make changes:
 

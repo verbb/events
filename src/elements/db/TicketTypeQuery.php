@@ -333,11 +333,11 @@ class TicketTypeQuery extends ElementQuery implements NestedElementQueryInterfac
         }
 
         if (isset($this->price)) {
-            $this->subQuery->andWhere(Db::parseParam('events_ticket_types.price', $this->price));
+            $this->subQuery->andWhere(EventQueryHelper::parseNumberParam('events_ticket_types.price', $this->price));
         }
 
         if (isset($this->capacity)) {
-            $this->subQuery->andWhere(Db::parseParam('events_ticket_types.capacity', $this->capacity));
+            $this->subQuery->andWhere(EventQueryHelper::parseNumberParam('events_ticket_types.capacity', $this->capacity));
         }
 
         $this->_applyHasEventParam();

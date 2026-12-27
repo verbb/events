@@ -3,6 +3,7 @@ namespace verbb\events\elements;
 
 use verbb\events\Events;
 use verbb\events\elements\actions\CancelPurchasedTickets;
+use verbb\events\elements\actions\DeletePurchasedTickets;
 use verbb\events\elements\actions\RestorePurchasedTickets;
 use verbb\events\elements\conditions\purchasedtickets\PurchasedTicketCondition;
 use verbb\events\elements\db\PurchasedTicketQuery;
@@ -19,7 +20,6 @@ use craft\base\ElementInterface;
 use craft\db\Query;
 use craft\db\Table;
 use craft\elements\User;
-use craft\elements\actions\Delete;
 use craft\elements\actions\Duplicate;
 use craft\elements\conditions\ElementConditionInterface;
 use craft\enums\Color as UiColor;
@@ -304,8 +304,8 @@ class PurchasedTicket extends Element
         }
 
         $actions[] = Craft::$app->getElements()->createAction([
-            'type' => Delete::class,
-            'confirmationMessage' => Craft::t('events', 'Are you sure you want to permanently delete the selected purchased tickets? This should only be used to remove mistaken records.'),
+            'type' => DeletePurchasedTickets::class,
+            'confirmationMessage' => Craft::t('events', 'Are you sure you want to delete the selected purchased tickets? You can’t restore them from the control panel. This should only be used to remove mistaken records.'),
             'successMessage' => Craft::t('events', 'Purchased tickets deleted.'),
         ]);
 
@@ -864,15 +864,19 @@ class PurchasedTicket extends Element
 
     public function beforeRestore(): bool
     {
-        // An active purchased ticket can't come back onto a session in the trash (or gone), where it would hold a seat
-        // until garbage collection strips its session. Cancelled ones can, so upgrades can still rescue trashed records,
-        // and `PurchasedTickets::canRestorePurchasedTicket()` keeps them cancelled. Sessions may not be on this site.
-        if (
-            $this->reservationStatus === self::RESERVATION_STATUS_ACTIVE &&
-            $this->sessionId &&
-            !Session::find()->id($this->sessionId)->site('*')->status(null)->exists()
-        ) {
-            return false;
+        // An active purchased ticket takes its seat again, so make the same checks as **Restore tickets**. Cancelled ones don't,
+        // so upgrades can still rescue trashed records. A disabled one doesn't either until it's enabled, which checks for a
+        // seat, but it can't come back onto a session in the trash (or gone), where garbage collection strips its session.
+        if ($this->reservationStatus === self::RESERVATION_STATUS_ACTIVE) {
+            $canRestore = $this->enabled
+                ? Events::$plugin->getPurchasedTickets()->canTakeSeat($this)
+                : !$this->sessionId || Session::find()->id($this->sessionId)->site('*')->status(null)->exists();
+
+            if (!$canRestore) {
+                Craft::warning("Unable to restore purchased ticket $this->id: its session or order is in the trash, its ticket no longer exists, its order’s status releases its seats, or there aren’t enough remaining seats.", __METHOD__);
+
+                return false;
+            }
         }
 
         return parent::beforeRestore();

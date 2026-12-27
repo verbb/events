@@ -671,6 +671,29 @@ class Ticket extends Purchasable
 
     public function getIsAvailable(): bool
     {
+        // A ticket is sold on the current site, but its event can have been loaded from another one
+        return $this->_getIsAvailable(Craft::$app->getSites()->getCurrentSite()->id);
+    }
+
+    /**
+     * Returns whether the ticket is available on a site, such as the site of an order that's being edited from another one.
+     *
+     * @internal
+     */
+    public function getIsAvailableForSite(int $siteId): bool
+    {
+        if ($this->getEvent()?->siteId === $siteId) {
+            return $this->_getIsAvailable($siteId);
+        }
+
+        // The event can have another status there, so load it from that site
+        $ticket = self::find()->id($this->id)->eventSiteId($siteId)->status(null)->one();
+
+        return $ticket !== null && $ticket->_getIsAvailable($siteId);
+    }
+
+    private function _getIsAvailable(int $siteId): bool
+    {
         $event = $this->getEvent();
 
         if (!$event || !$this->getSession() || !$this->getType()) {
@@ -682,8 +705,7 @@ class Ticket extends Purchasable
             return false;
         }
 
-        // A ticket is sold on the current site, but its event can have been loaded from another one
-        if (!$this->_isEnabledForSite(Craft::$app->getSites()->getCurrentSite()->id)) {
+        if (!$this->_isEnabledForSite($siteId)) {
             return false;
         }
 

@@ -360,7 +360,7 @@ class SessionQuery extends ElementQuery implements NestedElementQueryInterface
         }
 
         if (isset($this->capacity)) {
-            $this->subQuery->andWhere(Db::parseParam('events_sessions.capacity', $this->capacity));
+            $this->subQuery->andWhere(EventQueryHelper::parseNumberParam('events_sessions.capacity', $this->capacity));
         }
 
         if (isset($this->allDay)) {

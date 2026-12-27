@@ -748,6 +748,7 @@ class Session extends Element implements NestedElementInterface
         return $this->_tickets = Ticket::find()
             ->eventId($this->primaryOwnerId)
             ->sessionId($this->id)
+            ->eventSiteId($this->siteId)
             ->collect();
     }
 
@@ -788,6 +789,10 @@ class Session extends Element implements NestedElementInterface
         $view->registerJs($js, $view::POS_END);
 
         $html = Html::tag('div', null, ['id' => $containerId, ...$this->_getSavedDateAttributes()]);
+
+        if (!$static) {
+            $html .= OwnerEvents::getLiveNoticeHtml($this);
+        }
 
         if ($this->getIsRecurring()) {
             $occurrenceRange = $this->occurrenceRange ?? new OccurrenceRange();

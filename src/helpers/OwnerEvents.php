@@ -6,6 +6,7 @@ use verbb\events\elements\Session;
 use verbb\events\elements\TicketType;
 
 use Craft;
+use craft\helpers\Html;
 
 use WeakMap;
 
@@ -41,6 +42,30 @@ class OwnerEvents
         self::$_events[$element] = array_diff_key(self::$_events[$element] ?? [], [$ownerId => true]);
 
         return $event;
+    }
+
+    /**
+     * Returns a notice for the sidebar of a session or ticket type that an event draft shares with the live event, as saving
+     * one changes the live event. Its own copies, and ones added in the draft, wait for the draft.
+     */
+    public static function getLiveNoticeHtml(Session|TicketType $element): string
+    {
+        if (!self::isSharedWithDraft($element)) {
+            return '';
+        }
+
+        $message = $element instanceof Session
+            ? Craft::t('events', 'Saving this session changes the live event straight away.')
+            : Craft::t('events', 'Saving this ticket type changes the live event straight away.');
+
+        return Html::tag('p', Html::tag('span', null, ['class' => 'icon', 'aria-hidden' => true]) . Html::tag('span', $message), [
+            'class' => ['notice', 'has-icon'],
+        ]);
+    }
+
+    public static function isSharedWithDraft(Session|TicketType $element): bool
+    {
+        return !$element->getIsDraft() && $element->getPrimaryOwnerId() !== $element->getOwnerId() && $element->getOwner()?->getIsDraft();
     }
 
     private static function _load(Session|TicketType $element, int $ownerId): ?Event

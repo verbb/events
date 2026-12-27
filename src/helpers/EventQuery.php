@@ -9,10 +9,12 @@ use verbb\events\integrations\mcp\McpSupport;
 use craft\controllers\ElementIndexesController;
 use craft\controllers\ElementSearchController;
 use craft\helpers\Component;
+use craft\helpers\Db;
 use craft\helpers\ElementHelper;
 
 use yii\base\ActionEvent;
 use yii\base\Event;
+use yii\db\Schema;
 
 class EventQuery
 {
@@ -55,5 +57,16 @@ class EventQuery
     public static function getEventCriteria(array $criteria): array
     {
         return McpSupport::isMcpRequest() ? Component::cleanseConfig(ElementHelper::cleanseQueryCriteria($criteria)) : $criteria;
+    }
+
+    /**
+     * Parses a param for a number column where blank and 0 mean different things. With no column type, Craft also looks for
+     * an empty string on MySQL, which is equal to 0 there. `Db::parseNumericParam()` doesn't, but throws an exception for
+     * values such as `50+` that have always worked. A date column isn't compared with an empty string, and is otherwise
+     * treated the same as having no column type.
+     */
+    public static function parseNumberParam(string $column, mixed $value): ?array
+    {
+        return Db::parseParam($column, $value, columnType: Schema::TYPE_DATETIME);
     }
 }

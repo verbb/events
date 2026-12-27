@@ -78,6 +78,8 @@ Use **Restore tickets** to make a cancelled reservation active again, as long as
 
 Restoring a ticket also requires enough remaining capacity. If another order has used the released seats, the reservation stays cancelled.
 
+Deleting a purchased ticket moves it to the trash, and it can’t be restored from the control panel. A developer can bring it back with `php craft elements/restore`, which makes the same checks when the reservation was active.
+
 A purchased ticket disabled with its **Enabled in System** switch doesn’t hold a seat, though its reservation stays active. Enabling it again, or duplicating an enabled active purchased ticket, needs enough remaining capacity.
 
 Moving an enabled, active purchased ticket to another ticket on its edit page also needs enough remaining capacity for that ticket. The seats it holds before the move count as free, so it can move within a full session or event. A move to another ticket type needs that type’s **Seats Per Ticket**.

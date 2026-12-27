@@ -348,11 +348,17 @@ class PurchasedTickets extends Component
 
     public function canRestorePurchasedTicket(PurchasedTicket $purchasedTicket): bool
     {
-        if (!$purchasedTicket->getIsCancelled()) {
-            return false;
-        }
+        return $purchasedTicket->getIsCancelled() && $this->canTakeSeat($purchasedTicket);
+    }
 
-        // A cancelled purchased ticket can't take a seat again while its session is in the trash
+    /**
+     * Returns whether a purchased ticket that's cancelled or in the trash can take its seat again.
+     *
+     * @internal
+     */
+    public function canTakeSeat(PurchasedTicket $purchasedTicket): bool
+    {
+        // It can't take a seat again while its session is in the trash. Sessions may not be on this site.
         if ($purchasedTicket->sessionId && !Session::find()->id($purchasedTicket->sessionId)->site('*')->status(null)->exists()) {
             return false;
         }

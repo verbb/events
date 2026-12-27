@@ -21,6 +21,7 @@
 - Improved the performance of tickets and purchased tickets when their event, session or ticket type has been deleted.
 - Improved the performance of deleting and restoring events with a lot of sessions, and of deleting all occurrences of a recurring session.
 - Updated Plugin Kit to 2.6.2 and the frontend build toolchain to Vite 8.4.6.
+- Existing sessions and ticket types opened from a draft of a published event now say that saving them changes the live event straight away.
 
 ### Fixed
 - Fixed a high-severity SQL injection vulnerability affecting sites with Craft’s MCP server enabled.
@@ -150,6 +151,11 @@
 - Fixed GraphQL queries for events, sessions, ticket types, tickets and purchased tickets failing when Craft’s `gqlTypePrefix` config setting is used.
 - Fixed an error on Feed Me’s Feeds page and mapping screen when an event feed had no event type set.
 - Fixed new events imported with Feed Me ignoring their event type’s Default Status. To import events as enabled when Default Status is off, map the feed’s Enabled field.
+- Fixed staff being unable to add tickets to orders for any site but the primary one, as Commerce’s order editor didn’t list them.
+- Fixed the tickets of an event, session or ticket type loaded from another site using the current site’s titles, including in GraphQL and when eager-loaded.
+- Fixed `capacity(':empty:')` including sessions and ticket types with a capacity of 0, `price(':empty:')` including free ticket types, and `':notempty:'` leaving them out, on MySQL.
+- Fixed purchased tickets being restored from the trash with `php craft elements/restore` when their seat had been sold again, or their order had been deleted or cancelled.
+- Fixed the messages for deleting purchased tickets saying they’re permanently deleted, when they go to the trash.
 
 ## 3.5.0 - 2026-12-19
 

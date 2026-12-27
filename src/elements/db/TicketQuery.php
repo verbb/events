@@ -40,6 +40,14 @@ class TicketQuery extends PurchasableQuery
     public mixed $hasEvent = null;
     public mixed $ownerId = null;
     public mixed $eventId = null;
+
+    /**
+     * @var int|null The site to load each ticket's event, session and ticket type from, instead of the current one. For the
+     * tickets of an event, session or ticket type that has been loaded from a site.
+     * @internal
+     */
+    public ?int $eventSiteId = null;
+
     public mixed $sessionId = null;
     public ?bool $sessionEnded = null;
     public mixed $typeId = null;
@@ -96,6 +104,16 @@ class TicketQuery extends PurchasableQuery
     public function eventId(mixed $value): static
     {
         $this->eventId = $value;
+
+        return $this;
+    }
+
+    /**
+     * @internal
+     */
+    public function eventSiteId(?int $value): static
+    {
+        $this->eventSiteId = $value;
 
         return $this;
     }
@@ -339,6 +357,8 @@ class TicketQuery extends PurchasableQuery
     /**
      * Returns the site each event should be loaded from, for the ones that shouldn't come from the current site.
      *
+     * With an event site ID they're all loaded from that site.
+     *
      * When the `hasEvent` criteria name one site, events are loaded from it. With several, an event can be missing or
      * disabled on the current site and still be found through another one.
      */
@@ -350,6 +370,10 @@ class TicketQuery extends PurchasableQuery
         // Preparing the ticket query has already resolved the event query's site to one or more IDs
         $siteIds = array_values(array_unique(array_map('intval', (array)$this->_eventQuery?->siteId)));
         $eventIds = array_values(array_unique(array_filter($eventIds)));
+
+        if ($this->eventSiteId) {
+            return $this->eventSiteId === $currentSiteId ? [] : array_fill_keys($eventIds, $this->eventSiteId);
+        }
 
         if (!$eventIds || !array_diff($siteIds, [$currentSiteId])) {
             return [];

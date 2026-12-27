@@ -2,6 +2,7 @@
 namespace verbb\events\models;
 
 use verbb\events\elements\Session;
+use verbb\events\helpers\OwnerEvents;
 use verbb\events\helpers\TimeZones;
 
 use Craft;
@@ -329,7 +330,7 @@ class OccurrenceRange extends Model
 
         // An event draft shares the live event's sessions, where only a single occurrence can be changed. Don't offer the
         // other choices there, as `validateForSession()` always refuses them.
-        if (!$session->getIsDraft() && $session->getPrimaryOwnerId() !== $session->getOwnerId() && $owner?->getIsDraft()) {
+        if (OwnerEvents::isSharedWithDraft($session)) {
             // Autosaved edits are made on the live event's own page, so sending people there wouldn't help
             $message = $owner->isProvisionalDraft
                 ? Craft::t('events', 'To change several occurrences at once, save or discard your changes to this event first.')
