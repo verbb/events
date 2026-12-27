@@ -29,6 +29,17 @@ Before you sell tickets for those event types, go to **Events** → **Settings**
 
 If your site upgraded from Events 2 with Events 3.5.0 or earlier, none of the categories were carried over. Updating doesn't set them, because that would change what customers are charged on a live site. Check every event type whose tickets shouldn't use the store's default categories.
 
+### Discounts and Sales
+
+Commerce discounts and sales that are limited to certain tickets keep applying to them after the upgrade. The upgrade doesn't change conditions, so if one names a ticket, such as **Match Order** on a discount, choose the ticket there again.
+
+If your site upgraded from Events 2 with Events 3.5.0 or earlier, these discounts and sales stopped applying. Updating doesn't change them, because an old coupon could start working again on a live site. The update adds their names to Craft's logs, and prints them if you update from the command line. Disabled and expired ones are included. To use one again, open it in Commerce, choose its tickets under **Only match certain purchasables…** and save.
+
+Two kinds aren't listed, so check them yourself:
+
+- Discounts and sales you've saved since the upgrade, because saving removed the old tickets.
+- Discounts with a condition that names a ticket.
+
 ### Ticket Type Capacity on Sites Upgraded with Events 3.4.0 or Earlier
 
 If your site upgraded from Events 2 with Events 3.4.0 or earlier, check the ticket type capacities on events that were live at the time and had tickets sold in Events 2. That upgrade set each ticket type's capacity to the quantity its ticket had left in Events 2, then counted the tickets already sold against it as well, so those sales were taken off twice. For example, a ticket with a quantity of 10 and 3 sold had 7 left in Events 2, but its ticket type got a capacity of 7 with 3 purchased, leaving only 4 on sale.

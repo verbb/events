@@ -48,6 +48,7 @@
 - Fixed tickets keeping the old price or name in Commerce when a ticket type, session, event or the Ticket Title Format was changed while ticket updates were running.
 - Fixed updating from 3.4.0 or earlier raising ticket type capacities for every session, on events upgraded from Events 2 that have had sessions added.
 - Fixed the Events 2 upgrade not keeping tax and shipping categories, which charged tickets at the store’s default. Event types whose tickets used different categories still need to be set by hand, and the upgrade now names them.
+- Fixed the Events 2 upgrade stopping Commerce discounts and sales that are limited to certain tickets from applying. Sites that have already upgraded aren’t changed, as old coupons could start working again. Instead, updating adds the ones to check to Craft’s logs. See [Upgrading from v2](https://verbb.io/craft-plugins/events/docs/v3/get-started/upgrading-from-v2).
 - Fixed adding a site, or force-applying project config, removing event type field layouts on sites upgraded from Events 2.
 - Fixed Craft being unable to restore its backup on MySQL when the Events 2 upgrade fails.
 - Fixed running the Events 2 upgrade again after it failed creating duplicate sessions, ticket types and tickets. It now stops and explains how to restore the backup first.

@@ -607,6 +607,7 @@ class m240921_000000_events3 extends Migration
             $this->update('{{%commerce_lineitems}}', ['purchasableId' => $ticket['id']], ['purchasableId' => $ticket['legacyTicketId']]);
         }
 
+        $this->_updatePromotions(array_column($tickets, 'id', 'legacyTicketId'));
 
         // Perform cleanups at the end, once all is done
         $this->dropColumn('{{%events_events}}', 'allDay');
@@ -877,6 +878,36 @@ class m240921_000000_events3 extends Migration
     {
         foreach ($this->db->getSchema()->findIndexes($tableName) as $indexName => $index) {
             $this->dropIndex($indexName, $tableName);
+        }
+    }
+
+    /**
+     * Moves Commerce discounts and sales that are limited to certain tickets to the new ones, by legacy ticket ID.
+     */
+    private function _updatePromotions(array $ticketIds): void
+    {
+        foreach (['{{%commerce_discount_purchasables}}', '{{%commerce_sale_purchasables}}'] as $table) {
+            $purchasableIds = (new Query())->select(['purchasableId'])->distinct()->from($table)->column();
+
+            foreach (array_intersect_key($ticketIds, array_flip($purchasableIds)) as $legacyTicketId => $ticketId) {
+                $this->update($table, ['purchasableId' => $ticketId], ['purchasableId' => $legacyTicketId]);
+            }
+        }
+
+        // Commerce also keeps a discount's IDs in a column
+        $discounts = (new Query())
+            ->select(['id', 'purchasableIds'])
+            ->from('{{%commerce_discounts}}')
+            ->where(['not', ['purchasableIds' => null]])
+            ->pairs();
+
+        foreach ($discounts as $discountId => $purchasableIds) {
+            $oldIds = Json::decodeIfJson($purchasableIds) ?: [];
+            $newIds = array_map(fn($id) => (int)($ticketIds[$id] ?? $id), $oldIds);
+
+            if ($newIds != $oldIds) {
+                $this->update('{{%commerce_discounts}}', ['purchasableIds' => Json::encode($newIds)], ['id' => $discountId]);
+            }
         }
     }
 
