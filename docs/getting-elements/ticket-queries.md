@@ -43,6 +43,8 @@ This example assumes an `event` variable, such as on an event’s template.
 
 The `cart` variable is Craft Commerce’s current cart, available as `craft.commerce.carts.cart`.
 
+This query finds no tickets when an editor previews unsaved changes to an event, because `event` is then a draft and tickets belong to the live event. Use [`event.getTickets()`](docs:reference/event) where the list needs to show in previews.
+
 ## Parameters
 
 Ticket queries support the following parameters.

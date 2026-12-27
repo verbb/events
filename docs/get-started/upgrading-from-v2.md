@@ -5,6 +5,26 @@ While the [changelog](https://github.com/verbb/events/blob/craft-5/CHANGELOG.md)
 
 Review the [check-in URL](#check-in-url) and the model changes below before updating custom templates. The new session and ticket-type structure also changes how tickets are created; the Architecture section explains the migrated data.
 
+### Permissions
+
+Events 3 has new user permissions, and the upgrade doesn't carry most of the old ones over. Until you grant the new ones, staff who aren't admins can open **Events** but won't see any events, and **Purchased Tickets** is missing from the menu. Admins aren't affected.
+
+Go to **Settings → Users → User Groups** and grant each group the permissions it needs. If you gave Events permissions to individual users, change those on each user's **Permissions** tab.
+
+| Events 2 | Events 3 |
+| --- | --- |
+| Manage events, and Manage “{type}” events | View “{type}” events, with separate permissions to create, edit and delete events |
+| Manage purchased tickets | View purchased tickets, with separate permissions to edit and delete them |
+| Check-in tickets | Check in purchased tickets, which is carried over for you |
+| Manage event types | None, as only admins can manage event types |
+| Manage ticket types | View ticket types, with separate permissions to create, edit and delete them, for each event type |
+
+An event's dates and prices are now in its sessions and ticket types, which have their own permissions for each event type. Someone who managed whole events in Events 2 needs those as well.
+
+In Events 2, **Check-in tickets** also let someone check tickets in and out through the control panel's actions. That now needs **Edit purchased tickets**. **Check in purchased tickets** is only for the check-in page that a ticket's QR code opens, when the `checkinLogin` setting is on.
+
+To check a group, sign in as one of its members and open **Events** and **Purchased Tickets**. [Permissions](docs:feature-tour/permissions) explains what each one allows.
+
 ### Zero Event Capacity
 
 If your existing site used an event capacity of `0` to mean no event-wide limit, review those events before accepting bookings. An explicit zero prevents sales; a blank capacity leaves the session and ticket-type limits in control. See [Capacity](docs:feature-tour/capacity) for the calculation.
@@ -61,7 +81,7 @@ Later releases don't raise the capacity of an event with more than one session. 
 ## Architecture
 The biggest change to Events 3 is the major change in content architecture for the plugin and managing events. It's best to familiarise yourself with the change in behaviour, particularly if you customise or extend the Events plugin.
 
-Events 3 will migrate everything for you seamlessly, with only minimal breaking changes.
+The upgrade moves your events, tickets and purchased tickets to this structure for you. The changes it can't make for you are listed under [Breaking Changes](#breaking-changes), [Check In URL](#check-in-url) and [Changed Properties](#changed-properties).
 
 ### Events
 Events no longer define the start and end dates for an event. Events still exist as elements, but act as a container around your Sessions and Ticket Types.

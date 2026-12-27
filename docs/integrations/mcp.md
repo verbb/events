@@ -45,6 +45,8 @@ For example, if you have a `workshops` event type, these arguments to `elements_
 
 New events are saved on the primary site, or on the event type’s first site when the primary site isn’t one of its sites. Pass `siteId` to choose another site. Leave `capacity` out, or set it to `null`, to use each session’s and ticket type’s capacity instead of a limit for the whole event. Discover custom fields with `elements_field_schema`, then pass their values in the separate `fields` argument.
 
+A new event is enabled on the site it’s created on unless you pass `enabled` as `false`. This applies even when the event type’s **Default Status** is off for that site. The event’s other sites do follow their **Default Status**. If someone checks events before they go public, ask the client to create them disabled, then to enable each one once it’s been checked. An event stays disabled on any site where Default Status was off until you enable it there in the control panel.
+
 Sessions take their event’s ID and ISO 8601 start and end dates. Their title comes from the event type’s session title format. Using the ID returned for the workshop, these arguments add a morning session limited to 12 people:
 
 ```json

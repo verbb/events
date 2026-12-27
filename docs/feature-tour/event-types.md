@@ -29,6 +29,17 @@ Mandatory fields are:
 - Price
 - Capacity
 
+## Moving an Event Type to Another Site
+On a multi-site install, an event type’s **Site Settings** decide which sites its events are on. To move them from one site to another, turn the new site on before you turn the old one off:
+
+1. Publish or apply any drafts of its events, as drafts aren’t copied to the new site.
+2. Turn on the new site and leave its **Default Status** on, or the events will be disabled there. Save the event type and wait for Craft’s queue to finish, which copies the events, sessions and ticket types to the new site.
+3. Check that the events are on the new site and enabled or disabled as you expect, then turn off the old site and save. Once the queue finishes, the events and their content are removed from the old site.
+
+If you change both sites in one save, there’s nothing on the new site to keep, so the new site is empty and the events stay on the old one, where their pages can’t be found. To fix that, turn the old site back on as well, save and let the queue finish, then turn the old site off again.
+
+Changes that are deployed together through project config count as one save, even if you made them separately. Deploy the new site first, let the queue finish on the site you’re deploying to, then deploy the change that turns off the old one.
+
 ## Deleting an Event Type
 Deleting an event type also deletes all of its events, and neither can be restored.
 

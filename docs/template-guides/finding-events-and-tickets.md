@@ -58,6 +58,8 @@ By default, `craft.events.events()` only returns current and upcoming events, be
     .all() %}
 ```
 
+On an event’s own template, use `event.getTickets()` instead if editors preview their changes. In a preview of unsaved changes, `event` is a draft, and tickets belong to the live event, so the query above finds none. `event.getTickets()` lists the live event’s tickets there, apart from those for a session or ticket type that’s been removed in the draft. Ones added in the draft don’t have tickets yet. Tickets can’t be bought from a preview, so `event.getAvailableTickets()` is empty.
+
 To list the ticket types themselves, such as "Adult" and "Child", use a [ticket type query](docs:getting-elements/ticket-type-queries) with `craft.events.ticketTypes()`. `craft.events.getEditableTicketTypes()` returns an array of the ticket types the signed-in user can edit, across every event, or an empty array for a guest.
 
 ## Finding Purchased Tickets
