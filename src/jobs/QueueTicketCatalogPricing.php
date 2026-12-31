@@ -5,6 +5,7 @@ use verbb\events\Events;
 use verbb\events\helpers\TicketPurchasableStoreSync;
 
 use Craft;
+use craft\errors\InvalidPluginException;
 use craft\queue\BaseJob;
 
 use craft\commerce\Plugin as Commerce;
@@ -31,6 +32,11 @@ class QueueTicketCatalogPricing extends BaseJob
 
     public function execute($queue): void
     {
+        // Fail while Events is disabled, so the job can be retried. Nothing below needs Events, so it would run otherwise.
+        if (!Events::$plugin) {
+            throw new InvalidPluginException('events', 'Ticket catalog prices can’t be updated while Events is disabled.');
+        }
+
         $commerce = Commerce::getInstance();
 
         if (!$commerce) {
@@ -66,6 +72,8 @@ class QueueTicketCatalogPricing extends BaseJob
 
     protected function defaultDescription(): ?string
     {
-        return Craft::t('events', 'Updating ticket catalog prices');
+        // Craft also asks for this just before running the job, where an error would stop the rest of the queue. Events’
+        // translations aren’t available while it’s disabled.
+        return Events::$plugin ? Craft::t('events', 'Updating ticket catalog prices') : 'Updating ticket catalog prices';
     }
 }

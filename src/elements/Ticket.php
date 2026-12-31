@@ -58,22 +58,24 @@ class Ticket extends Purchasable
 
     public static function displayName(): string
     {
-        return Craft::t('events', 'Ticket');
+        // Craft’s own jobs, such as a queued resave, use this in their names, where an error would stop the rest of the queue.
+        // Events’ translations aren’t available while it’s disabled.
+        return Events::$plugin ? Craft::t('events', 'Ticket') : 'Ticket';
     }
 
     public static function lowerDisplayName(): string
     {
-        return Craft::t('events', 'ticket');
+        return Events::$plugin ? Craft::t('events', 'ticket') : 'ticket';
     }
 
     public static function pluralDisplayName(): string
     {
-        return Craft::t('events', 'Tickets');
+        return Events::$plugin ? Craft::t('events', 'Tickets') : 'Tickets';
     }
 
     public static function pluralLowerDisplayName(): string
     {
-        return Craft::t('events', 'tickets');
+        return Events::$plugin ? Craft::t('events', 'tickets') : 'tickets';
     }
 
     public static function refHandle(): ?string

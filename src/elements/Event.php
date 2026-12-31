@@ -31,6 +31,7 @@ use craft\elements\db\ElementQueryInterface;
 use craft\elements\NestedElementManager;
 use craft\elements\User;
 use craft\enums\PropagationMethod;
+use craft\errors\InvalidPluginException;
 use craft\helpers\ArrayHelper;
 use craft\helpers\Cp;
 use craft\helpers\DateTimeHelper;
@@ -72,26 +73,34 @@ class Event extends Element
 
     public static function displayName(): string
     {
-        return Craft::t('events', 'Event');
+        // Craft’s own jobs, such as a queued resave, use this in their names, where an error would stop the rest of the queue.
+        // Events’ translations aren’t available while it’s disabled.
+        return Events::$plugin ? Craft::t('events', 'Event') : 'Event';
     }
 
     public static function lowerDisplayName(): string
     {
-        return Craft::t('events', 'event');
+        return Events::$plugin ? Craft::t('events', 'event') : 'event';
     }
 
     public static function pluralDisplayName(): string
     {
-        return Craft::t('events', 'Events');
+        return Events::$plugin ? Craft::t('events', 'Events') : 'Events';
     }
 
     public static function pluralLowerDisplayName(): string
     {
-        return Craft::t('events', 'events');
+        return Events::$plugin ? Craft::t('events', 'events') : 'events';
     }
 
     public static function refHandle(): ?string
     {
+        // Craft doesn’t load the Events field while Events is disabled, so its waiting “Replacing event relations” jobs would
+        // finish without replacing anything. Craft asks for this in each one, so they fail here instead and can be retried.
+        if (!Events::$plugin) {
+            throw new InvalidPluginException('events', 'Event relations can’t be replaced while Events is disabled.');
+        }
+
         return 'event';
     }
 
@@ -662,6 +671,12 @@ class Event extends Element
 
     public function setScenario($value): void
     {
+        // Craft’s resave and propagate jobs set this just before they save each of these. While Events is disabled they’d otherwise
+        // finish without doing their work, so this makes them fail instead, and they can be retried.
+        if (!Events::$plugin) {
+            throw new InvalidPluginException('events', 'Events can’t be saved while Events is disabled.');
+        }
+
         foreach ($this->getSessions() as $session) {
             $session->setScenario($value);
         }

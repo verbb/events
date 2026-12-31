@@ -64,7 +64,9 @@ class UpdateSessionTitles extends BaseJob
 
     protected function defaultDescription(): ?string
     {
-        return Craft::t('events', 'Updating session titles');
+        // Craft also asks for this just before running the job, where an error would stop the rest of the queue. Events’
+        // translations aren’t available while it’s disabled.
+        return Events::$plugin ? Craft::t('events', 'Updating session titles') : 'Updating session titles';
     }
 
 

@@ -25,6 +25,7 @@ use craft\elements\actions\Restore;
 use craft\elements\db\EagerLoadPlan;
 use craft\elements\db\ElementQueryInterface;
 use craft\elements\User;
+use craft\errors\InvalidPluginException;
 use craft\helpers\Cp;
 use craft\helpers\Db;
 use craft\helpers\MoneyHelper;
@@ -50,22 +51,24 @@ class TicketType extends Element implements NestedElementInterface
 
     public static function displayName(): string
     {
-        return Craft::t('events', 'Ticket Type');
+        // Craft’s own jobs, such as a queued resave, use this in their names, where an error would stop the rest of the queue.
+        // Events’ translations aren’t available while it’s disabled.
+        return Events::$plugin ? Craft::t('events', 'Ticket Type') : 'Ticket Type';
     }
 
     public static function lowerDisplayName(): string
     {
-        return Craft::t('events', 'ticket type');
+        return Events::$plugin ? Craft::t('events', 'ticket type') : 'ticket type';
     }
 
     public static function pluralDisplayName(): string
     {
-        return Craft::t('events', 'Ticket Types');
+        return Events::$plugin ? Craft::t('events', 'Ticket Types') : 'Ticket Types';
     }
 
     public static function pluralLowerDisplayName(): string
     {
-        return Craft::t('events', 'ticket types');
+        return Events::$plugin ? Craft::t('events', 'ticket types') : 'ticket types';
     }
 
     public static function refHandle(): ?string
@@ -272,6 +275,17 @@ class TicketType extends Element implements NestedElementInterface
 
     // Public Methods
     // =========================================================================
+
+    public function setScenario($value): void
+    {
+        // Craft’s resave and propagate jobs set this just before they save each of these. While Events is disabled they’d otherwise
+        // finish without doing their work, so this makes them fail instead, and they can be retried.
+        if (!Events::$plugin) {
+            throw new InvalidPluginException('events', 'Ticket types can’t be saved while Events is disabled.');
+        }
+
+        parent::setScenario($value);
+    }
 
     public function canView(User $user): bool
     {

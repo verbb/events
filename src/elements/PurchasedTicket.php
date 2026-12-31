@@ -23,6 +23,7 @@ use craft\elements\User;
 use craft\elements\actions\Duplicate;
 use craft\elements\conditions\ElementConditionInterface;
 use craft\enums\Color as UiColor;
+use craft\errors\InvalidPluginException;
 use craft\helpers\Cp;
 use craft\helpers\DateTimeHelper;
 use craft\helpers\Db;
@@ -62,22 +63,24 @@ class PurchasedTicket extends Element
 
     public static function displayName(): string
     {
-        return Craft::t('events', 'Purchased Ticket');
+        // Craft’s own jobs, such as a queued resave, use this in their names, where an error would stop the rest of the queue.
+        // Events’ translations aren’t available while it’s disabled.
+        return Events::$plugin ? Craft::t('events', 'Purchased Ticket') : 'Purchased Ticket';
     }
 
     public static function lowerDisplayName(): string
     {
-        return Craft::t('events', 'purchased ticket');
+        return Events::$plugin ? Craft::t('events', 'purchased ticket') : 'purchased ticket';
     }
 
     public static function pluralDisplayName(): string
     {
-        return Craft::t('events', 'Purchased Tickets');
+        return Events::$plugin ? Craft::t('events', 'Purchased Tickets') : 'Purchased Tickets';
     }
 
     public static function pluralLowerDisplayName(): string
     {
-        return Craft::t('events', 'purchased tickets');
+        return Events::$plugin ? Craft::t('events', 'purchased tickets') : 'purchased tickets';
     }
 
     public static function refHandle(): ?string
@@ -368,6 +371,17 @@ class PurchasedTicket extends Element
         if ($this->id) {
             $this->setStoredReservation($this->_getReservation());
         }
+    }
+
+    public function setScenario($value): void
+    {
+        // Craft’s resave and propagate jobs set this just before they save each of these. While Events is disabled they’d otherwise
+        // finish without doing their work, so this makes them fail instead, and they can be retried.
+        if (!Events::$plugin) {
+            throw new InvalidPluginException('events', 'Purchased tickets can’t be saved while Events is disabled.');
+        }
+
+        parent::setScenario($value);
     }
 
     public function canView(User $user): bool
