@@ -24,7 +24,7 @@ class TicketTypeCapacityField extends BaseNativeField
     // Protected Methods
     // =========================================================================
 
-    protected function defaultLabel(ElementInterface $element = null, bool $static = false): ?string
+    protected function defaultLabel(?ElementInterface $element = null, bool $static = false): ?string
     {
         return Craft::t('events', 'Capacity');
     }
@@ -34,7 +34,7 @@ class TicketTypeCapacityField extends BaseNativeField
         return Craft::t('events', 'How many tickets of this type are available to purchase. Leave empty for unlimited availability, unless a session or event capacity also applies.');
     }
 
-    protected function inputHtml(ElementInterface $element = null, bool $static = false): ?string
+    protected function inputHtml(?ElementInterface $element = null, bool $static = false): ?string
     {
         if (!($element instanceof TicketType || $element instanceof PurchasedTicket)) {
             throw new InvalidArgumentException(static::class . ' can only be used in ticket field layouts.');

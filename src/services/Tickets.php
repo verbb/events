@@ -25,7 +25,7 @@ class Tickets extends Component
     // Public Methods
     // =========================================================================
 
-    public function getTicketById(int $id, int $siteId = null): ?Ticket
+    public function getTicketById(int $id, ?int $siteId = null): ?Ticket
     {
         return Ticket::find()->id($id)->site($siteId)->status(null)->one();
     }

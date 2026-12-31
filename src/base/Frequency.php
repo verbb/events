@@ -66,7 +66,7 @@ abstract class Frequency extends Component implements FrequencyInterface
         return $labels;
     }
 
-    public function getInputHtml(ElementInterface $element = null): string
+    public function getInputHtml(?ElementInterface $element = null): string
     {
         return '';
     }

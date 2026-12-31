@@ -24,7 +24,7 @@ class CancelPurchasedTickets extends ElementAction
         return Craft::t('events', 'Are you sure you want to cancel the selected purchased tickets? This will release their event capacity.');
     }
 
-    public function performAction(ElementQueryInterface $query = null): bool
+    public function performAction(?ElementQueryInterface $query = null): bool
     {
         if (!$query) {
             return false;

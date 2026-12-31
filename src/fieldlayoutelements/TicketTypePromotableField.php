@@ -35,7 +35,7 @@ class TicketTypePromotableField extends BaseNativeField
         return Craft::t('events', 'Whether discounts and sales should be applied to tickets.');
     }
 
-    protected function inputHtml(ElementInterface $element = null, bool $static = false): ?string
+    protected function inputHtml(?ElementInterface $element = null, bool $static = false): ?string
     {
         if (!($element instanceof TicketType || $element instanceof PurchasedTicket)) {
             throw new InvalidArgumentException(static::class . ' can only be used in ticket field layouts.');

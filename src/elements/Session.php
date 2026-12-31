@@ -186,7 +186,7 @@ class Session extends Element implements NestedElementInterface
         return array_map(fn(EventType $eventType) => $eventType->getSessionFieldLayout(), $eventTypes);
     }
 
-    protected static function defineSources(string $context = null): array
+    protected static function defineSources(?string $context = null): array
     {
         $eventTypes = Events::$plugin->getEventTypes()->getViewableEventTypes();
 

@@ -45,7 +45,7 @@ class TicketTypeAllowedQtyField extends BaseNativeField
         return array_merge($element->getErrors('minQty'), $element->getErrors('maxQty'));
     }
 
-    protected function inputHtml(ElementInterface $element = null, bool $static = false): ?string
+    protected function inputHtml(?ElementInterface $element = null, bool $static = false): ?string
     {
         if (!($element instanceof TicketType || $element instanceof PurchasedTicket)) {
             throw new InvalidArgumentException(static::class . ' can only be used in ticket field layouts.');

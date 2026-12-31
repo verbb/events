@@ -173,7 +173,7 @@ class PurchasedTicketQuery extends ElementQuery
         return $this;
     }
 
-    public function customer(User $value = null): static
+    public function customer(?User $value = null): static
     {
         $this->customerId = $value?->id;
 

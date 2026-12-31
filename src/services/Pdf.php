@@ -40,7 +40,7 @@ class Pdf extends Component
     // Public Methods
     // =========================================================================
 
-    public function getPdfUrl(Order $order, LineItem $lineItem = null, ?string $option = null): string
+    public function getPdfUrl(Order $order, ?LineItem $lineItem = null, ?string $option = null): string
     {
         $currentSite = Craft::$app->getSites()->getCurrentSite();
 
@@ -57,7 +57,7 @@ class Pdf extends Component
         ]));
     }
 
-    public function renderPdf(array $tickets, Order $order = null, ?LineItem $lineItem = null, ?string $option = '', ?string $templatePath = null): string
+    public function renderPdf(array $tickets, ?Order $order = null, ?LineItem $lineItem = null, ?string $option = '', ?string $templatePath = null): string
     {
         /* @var Settings $settings */
         $settings = Events::$plugin->getSettings();

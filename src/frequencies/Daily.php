@@ -45,7 +45,7 @@ class Daily extends Frequency
         $endDate = $this->getRecurringEndDate($originalStartDate, $startDate, $endDate);
     }
 
-    public function getInputHtml(ElementInterface $element = null): string
+    public function getInputHtml(?ElementInterface $element = null): string
     {
         $html = [];
 

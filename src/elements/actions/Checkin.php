@@ -17,7 +17,7 @@ class Checkin extends ElementAction
         return Craft::t('events', 'Check in');
     }
 
-    public function performAction(ElementQueryInterface $query = null): bool
+    public function performAction(?ElementQueryInterface $query = null): bool
     {
         if (!$query) {
             return false;

@@ -64,7 +64,7 @@ class TicketTypes extends Component
         return TicketType::find()->eventId($eventIds)->status(null)->limit(null)->all();
     }
 
-    public function getAllTicketTypesByEventId(int $eventId, int $siteId = null, bool $includeDisabled = true): array
+    public function getAllTicketTypesByEventId(int $eventId, ?int $siteId = null, bool $includeDisabled = true): array
     {
         $ticketTypeQuery = TicketType::find()
             ->eventId($eventId)
@@ -78,7 +78,7 @@ class TicketTypes extends Component
         return $ticketTypeQuery->all();
     }
 
-    public function getTicketTypeById(int $id, int $siteId = null): ?TicketType
+    public function getTicketTypeById(int $id, ?int $siteId = null): ?TicketType
     {
         return TicketType::find()->id($id)->site($siteId)->status(null)->one();
     }

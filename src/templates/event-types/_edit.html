@@ -12,6 +12,32 @@
 {% set selectedTab = 'eventTypeSettings' %}
 {% import '_includes/forms' as forms %}
 
+{% macro hasUrlsField(eventType) %}
+    {% from '_includes/forms' import checkboxField %}
+
+    {{ checkboxField({
+        label: 'Events of this type have their own URLs' | t('events'),
+        id: 'hasUrls',
+        name: 'hasUrls',
+        checked: eventType.hasUrls,
+        toggle: 'url-settings'
+    }) }}
+{% endmacro %}
+
+{% macro templateField(eventType) %}
+    {% from "_includes/forms" import textField %}
+
+    {{ textField({
+        label: 'Event Template' | t('events'),
+        instructions: 'The template to use when an event’s URL is requested.' | t('events'),
+        id: 'template',
+        class: 'ltr',
+        name: 'template',
+        value: eventType.template,
+        errors: eventType.getErrors('template')
+    }) }}
+{% endmacro %}
+
 {# A save can be refused for a layout on another tab, so mark the tab that has the error #}
 {% set tabs = {
     eventTypeSettings: { label: 'Settings' | t('app'), url: '#event-type-settings' },
@@ -104,32 +130,6 @@
         }) }}
 
         <hr>
-
-        {% macro hasUrlsField(eventType) %}
-            {% from '_includes/forms' import checkboxField %}
-
-            {{ checkboxField({
-                label: 'Events of this type have their own URLs' | t('events'),
-                id: 'hasUrls',
-                name: 'hasUrls',
-                checked: eventType.hasUrls,
-                toggle: 'url-settings'
-            }) }}
-        {% endmacro %}
-
-        {% macro templateField(eventType) %}
-            {% from "_includes/forms" import textField %}
-
-            {{ textField({
-                label: 'Event Template' | t('events'),
-                instructions: 'The template to use when an event’s URL is requested.' | t('events'),
-                id: 'template',
-                class: 'ltr',
-                name: 'template',
-                value: eventType.template,
-                errors: eventType.getErrors('template')
-            }) }}
-        {% endmacro %}
 
         {% from _self import hasUrlsField, templateField %}
 

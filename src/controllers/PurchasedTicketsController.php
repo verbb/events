@@ -42,7 +42,7 @@ class PurchasedTicketsController extends Controller
         return $this->renderTemplate('events/purchased-tickets');
     }
 
-    public function actionEdit(int $purchasedTicketId = null, PurchasedTicket $purchasedTicket = null): Response
+    public function actionEdit(?int $purchasedTicketId = null, ?PurchasedTicket $purchasedTicket = null): Response
     {
         $this->requirePermission('events-editPurchasedTickets');
 

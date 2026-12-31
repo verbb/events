@@ -25,7 +25,7 @@ class SessionFrequencyField extends BaseNativeField
     // Protected Methods
     // =========================================================================
 
-    protected function defaultLabel(ElementInterface $element = null, bool $static = false): ?string
+    protected function defaultLabel(?ElementInterface $element = null, bool $static = false): ?string
     {
         return Craft::t('events', 'Frequency');
     }
@@ -35,7 +35,7 @@ class SessionFrequencyField extends BaseNativeField
         return Craft::t('events', 'How often will this session occur?');
     }
 
-    protected function inputHtml(ElementInterface $element = null, bool $static = false): ?string
+    protected function inputHtml(?ElementInterface $element = null, bool $static = false): ?string
     {
         $view = Craft::$app->getView();
 

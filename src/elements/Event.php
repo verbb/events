@@ -268,7 +268,7 @@ class Event extends Element
         return $config;
     }
 
-    protected static function defineSources(string $context = null): array
+    protected static function defineSources(?string $context = null): array
     {
         $eventTypes = Events::$plugin->getEventTypes()->getViewableEventTypes();
 

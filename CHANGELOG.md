@@ -4,6 +4,7 @@
 
 ### Fixed
 - Fixed waiting Events jobs, and Craft’s own jobs for events, sessions and tickets, stopping the rest of Craft’s queue while Events is disabled. Those jobs now fail instead, and can be retried from the queue manager once Events is enabled again.
+- Fixed code that’s deprecated in PHP 8.4 and later.
 
 ## 3.6.0 - 2026-12-28
 

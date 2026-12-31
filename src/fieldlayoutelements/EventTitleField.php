@@ -14,7 +14,7 @@ class EventTitleField extends TitleField
     // Public Methods
     // =========================================================================
 
-    public function inputHtml(ElementInterface $element = null, bool $static = false): ?string
+    public function inputHtml(?ElementInterface $element = null, bool $static = false): ?string
     {
         if (!$element instanceof Event) {
             throw new InvalidArgumentException(static::class . ' can only be used in event field layouts.');

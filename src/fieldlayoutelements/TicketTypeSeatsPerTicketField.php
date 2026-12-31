@@ -24,7 +24,7 @@ class TicketTypeSeatsPerTicketField extends BaseNativeField
     // Protected Methods
     // =========================================================================
 
-    protected function defaultLabel(ElementInterface $element = null, bool $static = false): ?string
+    protected function defaultLabel(?ElementInterface $element = null, bool $static = false): ?string
     {
         return Craft::t('events', 'Seats Per Ticket');
     }
@@ -34,7 +34,7 @@ class TicketTypeSeatsPerTicketField extends BaseNativeField
         return Craft::t('events', 'How many seats a single ticket occupies. This will reflect the capacity when purchased.');
     }
 
-    protected function inputHtml(ElementInterface $element = null, bool $static = false): ?string
+    protected function inputHtml(?ElementInterface $element = null, bool $static = false): ?string
     {
         if (!($element instanceof TicketType || $element instanceof PurchasedTicket)) {
             throw new InvalidArgumentException(static::class . ' can only be used in ticket field layouts.');

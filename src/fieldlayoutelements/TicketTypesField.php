@@ -32,7 +32,7 @@ class TicketTypesField extends BaseNativeField
     // Protected Methods
     // =========================================================================
 
-    protected function defaultLabel(ElementInterface $element = null, bool $static = false): ?string
+    protected function defaultLabel(?ElementInterface $element = null, bool $static = false): ?string
     {
         return Craft::t('events', 'Ticket Types');
     }
@@ -42,7 +42,7 @@ class TicketTypesField extends BaseNativeField
         return Craft::t('events', 'Define the types of tickets this event should have.');
     }
 
-    protected function inputHtml(ElementInterface $element = null, bool $static = false): ?string
+    protected function inputHtml(?ElementInterface $element = null, bool $static = false): ?string
     {
         if (!$element instanceof Event) {
             throw new InvalidArgumentException(static::class . ' can only be used in event field layouts.');

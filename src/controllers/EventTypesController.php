@@ -36,7 +36,7 @@ class EventTypesController extends Controller
         return true;
     }
 
-    public function actionEdit(int $eventTypeId = null, EventType $eventType = null): Response
+    public function actionEdit(?int $eventTypeId = null, ?EventType $eventType = null): Response
     {
         $variables = [
             'eventTypeId' => $eventTypeId,

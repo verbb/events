@@ -51,7 +51,7 @@ class SessionDateTimeField extends BaseNativeField
         return $html;
     }
 
-    protected function inputHtml(ElementInterface $element = null, bool $static = false): ?string
+    protected function inputHtml(?ElementInterface $element = null, bool $static = false): ?string
     {
         if (!$element instanceof Session) {
             throw new InvalidArgumentException(static::class . ' can only be used in session field layouts.');

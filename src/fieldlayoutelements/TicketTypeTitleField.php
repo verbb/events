@@ -14,7 +14,7 @@ class TicketTypeTitleField extends TitleField
     // Public Methods
     // =========================================================================
 
-    public function inputHtml(ElementInterface $element = null, bool $static = false): ?string
+    public function inputHtml(?ElementInterface $element = null, bool $static = false): ?string
     {
         if (!$element instanceof TicketType) {
             throw new InvalidArgumentException(static::class . ' can only be used in ticket field layouts.');

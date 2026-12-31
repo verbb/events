@@ -26,7 +26,7 @@ class Events extends Component
     // Public Methods
     // =========================================================================
 
-    public function getEventById(int $id, int $siteId = null): ?Event
+    public function getEventById(int $id, ?int $siteId = null): ?Event
     {
         return Event::find()->id($id)->site($siteId)->status(null)->one();
     }

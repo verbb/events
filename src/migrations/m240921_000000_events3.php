@@ -249,7 +249,6 @@ class m240921_000000_events3 extends Migration
         // Use reflection to access the protected method
         $reflectionClass = new ReflectionClass($contentRefactorMigration);
         $updateElements = $reflectionClass->getMethod('updateElements');
-        $updateElements->setAccessible(true);
         $preserveOldData = $reflectionClass->getProperty('preserveOldData');
 
         $eventTypes = (new Query())

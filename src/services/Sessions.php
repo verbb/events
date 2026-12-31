@@ -69,7 +69,7 @@ class Sessions extends Component
     // Public Methods
     // =========================================================================
 
-    public function getAllSessionsByEventId(int $eventId, int $siteId = null, bool $includeDisabled = true): array
+    public function getAllSessionsByEventId(int $eventId, ?int $siteId = null, bool $includeDisabled = true): array
     {
         $sessionQuery = Session::find()
             ->eventId($eventId)
@@ -83,7 +83,7 @@ class Sessions extends Component
         return $sessionQuery->all();
     }
 
-    public function getSessionById(int $id, int $siteId = null): ?Session
+    public function getSessionById(int $id, ?int $siteId = null): ?Session
     {
         return Session::find()->id($id)->site($siteId)->status(null)->one();
     }

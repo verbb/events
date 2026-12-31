@@ -24,7 +24,7 @@ class RestorePurchasedTickets extends ElementAction
         return Craft::t('events', 'Are you sure you want to restore the selected purchased tickets? This will reserve their event capacity again.');
     }
 
-    public function performAction(ElementQueryInterface $query = null): bool
+    public function performAction(?ElementQueryInterface $query = null): bool
     {
         if (!$query) {
             return false;

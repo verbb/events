@@ -26,7 +26,7 @@ class TicketTypePriceField extends BaseNativeField
     // Protected Methods
     // =========================================================================
 
-    protected function defaultLabel(ElementInterface $element = null, bool $static = false): ?string
+    protected function defaultLabel(?ElementInterface $element = null, bool $static = false): ?string
     {
         return Craft::t('events', 'Price');
     }
@@ -36,7 +36,7 @@ class TicketTypePriceField extends BaseNativeField
         return Craft::t('events', 'The price of the ticket.');
     }
 
-    protected function inputHtml(ElementInterface $element = null, bool $static = false): ?string
+    protected function inputHtml(?ElementInterface $element = null, bool $static = false): ?string
     {
         if (!($element instanceof TicketType || $element instanceof PurchasedTicket)) {
             throw new InvalidArgumentException(static::class . ' can only be used in ticket field layouts.');

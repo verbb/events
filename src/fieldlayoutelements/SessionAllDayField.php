@@ -22,7 +22,7 @@ class SessionAllDayField extends BaseNativeField
     // Protected Methods
     // =========================================================================
 
-    protected function defaultLabel(ElementInterface $element = null, bool $static = false): ?string
+    protected function defaultLabel(?ElementInterface $element = null, bool $static = false): ?string
     {
         return Craft::t('events', 'All Day');
     }
@@ -32,7 +32,7 @@ class SessionAllDayField extends BaseNativeField
         return Craft::t('events', 'Does this session run for the entire day?');
     }
 
-    protected function inputHtml(ElementInterface $element = null, bool $static = false): ?string
+    protected function inputHtml(?ElementInterface $element = null, bool $static = false): ?string
     {
         if (!$element instanceof Session) {
             throw new InvalidArgumentException(static::class . ' can only be used in session field layouts.');

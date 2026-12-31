@@ -31,7 +31,7 @@ class SessionsField extends BaseNativeField
     // Protected Methods
     // =========================================================================
 
-    protected function defaultLabel(ElementInterface $element = null, bool $static = false): ?string
+    protected function defaultLabel(?ElementInterface $element = null, bool $static = false): ?string
     {
         return Craft::t('events', 'Sessions');
     }
@@ -41,7 +41,7 @@ class SessionsField extends BaseNativeField
         return Craft::t('events', 'Define the dates and times for this event.');
     }
 
-    protected function inputHtml(ElementInterface $element = null, bool $static = false): ?string
+    protected function inputHtml(?ElementInterface $element = null, bool $static = false): ?string
     {
         if (!$element instanceof Event) {
             throw new InvalidArgumentException(static::class . ' can only be used in event field layouts.');

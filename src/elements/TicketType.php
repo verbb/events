@@ -153,7 +153,7 @@ class TicketType extends Element implements NestedElementInterface
         return array_map(fn(EventType $eventType) => $eventType->getTicketTypeFieldLayout(), $eventTypes);
     }
 
-    protected static function defineSources(string $context = null): array
+    protected static function defineSources(?string $context = null): array
     {
         $eventTypes = Events::$plugin->getEventTypes()->getViewableEventTypes();
 
